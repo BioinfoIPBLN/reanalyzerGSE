@@ -2,6 +2,7 @@
 .rgse_scripts_dir <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])))
 source(file.path(.rgse_scripts_dir, "R_qs_helpers.R"))
 source(file.path(.rgse_scripts_dir, "R_de_helpers.R"))
+source(file.path(.rgse_scripts_dir, "R_qc_plot_helpers.R"))
 
 args <- commandArgs(trailingOnly = TRUE)
 output_dir <- args[1]
@@ -11,6 +12,9 @@ if (is.na(cores) || cores < 1) cores <- 1L
 
 suppressMessages(library("edgeR", quiet = T, warn.conflicts = F))
 suppressMessages(library("parallel", quiet = T, warn.conflicts = F))
+suppressMessages(library("ggplot2", quiet = T, warn.conflicts = F))
+suppressMessages(library("ggfortify", quiet = T, warn.conflicts = F))
+suppressMessages(library("ggdendro", quiet = T, warn.conflicts = F))
 
 cat(paste0("\n\nLeave-out differential expression runs (", leave_out_arg, ")...\n")); print(paste0("Current date: ", date()))
 
@@ -48,7 +52,7 @@ for (k in comp_ids) {
   contrast <- paste(sapply(strsplit(sub("^logFC", "", lfc_name), "__VS__", fixed = TRUE)[[1]], function(p) sub("^__", "", p)), collapse = " vs ")
   comps[[length(comps) + 1]] <- list(
     id = k, comp = e$list_combinations[[e$i]], samples = e$de_count_cols[e$de_keep], condition = as.character(e$condition),
-    covs = e$covs_de, settings = e$de_settings,
+    covs = e$covs_de, settings = e$de_settings, lfc_name = lfc_name,
     diff_soft = e$diff_soft, filter_option = e$filter_option, contrast = contrast,
     lfc = setNames(prim[[3]], prim$Gene_ID), fdr = setNames(prim$FDR, prim$Gene_ID))
   rm(e); invisible(gc())
@@ -78,6 +82,98 @@ if (leave_out_arg == "auto") {
   requested <- all_samples[unique(hit)]
 }
 requested_ids <- rgse_sample_id(requested)
+fixed_bcv_spec <- rgse_fixed_bcv_spec()
+
+qc_env_file <- file.path(output_dir, "QC_and_others", "globalenvir.qs2")
+qc_ready <- file.exists(qc_env_file)
+adj_inputs <- NULL
+if (qc_ready) {
+  g <- new.env()
+  rgse_load_env(qc_env_file, envir = g)
+  qc_base <- g$edgeR_object_prefilter
+  base_cols <- colnames(qc_base)
+  shown <- if (!is.null(g$pattern_to_remove) && g$pattern_to_remove != "none") !grepl(g$pattern_to_remove, base_cols) else rep(TRUE, length(base_cols))
+  qc_targets <- as.data.frame(g$targets)
+  if (nrow(qc_targets) != length(base_cols)) {
+    cat(paste0("\nWARNING: the sample table has ", nrow(qc_targets), " rows for ", length(base_cols), " samples, so the leave-out runs get no QC figures.\n"))
+    qc_ready <- FALSE
+  }
+}
+if (qc_ready) {
+  col_all <- rgse_qc_group_colours(qc_base$samples$group[shown], base_cols[shown])
+  qc_genes <- g$gene_counts[, c(grep("Gene_ID", colnames(g$gene_counts)), grep("Length", colnames(g$gene_counts)))]
+  qc_covs <- g$covs_global
+  study_label <- basename(g$path)
+  adj_inputs <- g$adjust_inputs
+  if (!is.null(adj_inputs)) {
+    count_matrix_all <- as.matrix(g$gene_counts[, grep("Gene_ID|Length", colnames(g$gene_counts), invert = TRUE)])
+  } else if (exists("edgeR_object_prefilter_adjusted", envir = g, inherits = FALSE)) {
+    cat("\nNOTE: the adjusted counts were made by an older version of the pipeline; re-run step 4 to get the adjusted QC figures of the leave-out runs.\n")
+  }
+}
+
+qc_norm_object <- function(counts, group, covs, genes) {
+  obj <- DGEList(counts = counts, group = group, genes = genes)
+  if (!is.null(covs) && g$filter_option == "filterbyexpr") {
+    design <- rgse_covariate_design(obj$samples$group, covs, "leave-out run")$design
+    obj <- obj[filterByExpr(obj, design), , keep.lib.sizes = FALSE]
+  } else {
+    obj <- g$filter(filter = g$filter_option, obj)
+  }
+  normLibSizes(obj)
+}
+
+qc_pdf <- function(obj, file, left_out, kind) {
+  obj <- obj[, colnames(obj) %in% base_cols[shown]]
+  tg <- qc_targets[match(colnames(obj), base_cols), , drop = FALSE]
+  cols <- col_all[match(colnames(obj), base_cols[shown])]
+  lc <- cpm(obj, log = TRUE)
+  lc0 <- cpm(obj, log = FALSE)
+  pdf(file, paper = "A4")
+  on.exit(dev.off(), add = TRUE)
+  plot.new()
+  text(0.5, 0.65, paste0(study_label, " without ", left_out), cex = 1.2, font = 2)
+  text(0.5, 0.55, paste0(kind, " counts of the ", ncol(obj), " remaining samples, filtered and normalised as in the main run"), cex = 0.8)
+  text(0.5, 0.48, "MDS-PCoA, PCA and hierarchical clustering, as in sections 6, 7 and 9 of the main QC PDF", cex = 0.8)
+  if (ncol(obj) >= 3) rgse_qc_mds_pages(lc0, lc, tg, cols)
+  rgse_qc_pca_pages(lc, tg, cols)
+  if (ncol(obj) >= 3) {
+    rgse_qc_dendrogram_pages(obj, paste0(study_label, " without ", left_out), cols)
+  } else {
+    plot.new()
+    text(0.5, 0.5, "MDS-PCoA and hierarchical clustering need at least 3 samples", cex = 0.9)
+  }
+}
+
+run_qc <- function(drop, run_dir, left_out) {
+  kept <- which(!(base_cols %in% drop))
+  tryCatch({
+    obj <- qc_norm_object(qc_base$counts[, kept, drop = FALSE], qc_base$samples$group[kept],
+                          if (is.null(qc_covs)) NULL else qc_covs[kept, , drop = FALSE], qc_genes)
+    qc_pdf(obj, file.path(run_dir, "QC_norm.pdf"), left_out, "Normalised")
+  }, error = function(e) {
+    unlink(file.path(run_dir, "QC_norm.pdf"))
+    cat(paste0("  ", basename(run_dir), ": QC figures failed: ", conditionMessage(e), "\n"))
+  })
+  if (!is.null(adj_inputs)) {
+    tryCatch({
+      idx <- which(!(colnames(count_matrix_all) %in% drop))
+      a <- rgse_subset_adjust_inputs(adj_inputs, idx)
+      if (is.null(a$covs) && is.null(a$batch)) {
+        cat(paste0("  ", basename(run_dir), ": no adjusted QC figures, as the covariables or the batch are constant in the remaining samples, so there is nothing to adjust\n"))
+        return(invisible(NULL))
+      }
+      adj <- NULL
+      invisible(capture.output(adj <- rgse_adjust_counts(count_matrix_all[, idx, drop = FALSE], a)))
+      obj <- DGEList(counts = adj, group = a$condition, genes = qc_genes)
+      obj <- normLibSizes(g$filter(filter = g$filter_option, obj))
+      qc_pdf(obj, file.path(run_dir, "QC_adjusted.pdf"), left_out, "Adjusted (re-adjusted without the left-out samples)")
+    }, error = function(e) {
+      unlink(file.path(run_dir, "QC_adjusted.pdf"))
+      cat(paste0("  ", basename(run_dir), ": adjusted QC figures failed: ", conditionMessage(e), "\n"))
+    })
+  }
+}
 n_runs <- 2^length(requested) - 1
 if (n_runs > 63) {
   finish("error", paste0("leave_out_samples: ", length(requested), " samples give ", n_runs, " runs; the limit is 63 runs (6 samples). Samples: ",
@@ -91,13 +187,20 @@ run_comp <- function(cp, drop) {
   cond <- cp$condition[keep]
   grp <- if (all(!startsWith(cond, "__"))) paste0("__", cond) else cond
   n <- c(sum(grp == cp$comp[1]), sum(grp == cp$comp[2]))
-  if (any(n < 2)) return(list(status = paste0("skipped (n<2 in ", sub("^__", "", cp$comp[which(n < 2)[1]]), ")"), n = n))
+  bcv <- if (all(n >= 1) && any(n < 2)) rgse_fixed_bcv_for(fixed_bcv_spec, cp$comp) else NA_real_
+  if (any(n < 2) && is.na(bcv)) return(list(status = paste0("skipped (n<2 in ", sub("^__", "", cp$comp[which(n < 2)[1]]), ")"), n = n))
   obj <- DGEList(counts = gene_counts[, cp$samples[keep]], group = grp, genes = gene_counts[, gene_cols])
   obj <- filter(filter = cp$filter_option, obj)
   obj <- normLibSizes(obj)
-  covs <- if (is.null(cp$covs)) NULL else cp$covs[keep, , drop = FALSE]
-  tab <- rgse_de_test(obj, cp$comp, covs, cp$diff_soft, cp$settings)$table
-  list(status = "ok", n = n, lfc = setNames(tab[[3]], tab$Gene_ID), fdr = setNames(tab$FDR, tab$Gene_ID))
+  if (is.na(bcv)) {
+    covs <- if (is.null(cp$covs)) NULL else cp$covs[keep, , drop = FALSE]
+    tab <- rgse_de_test(obj, cp$comp, covs, cp$diff_soft, cp$settings)$table
+    tab$Replicate_outlier <- unname(rgse_replicate_outliers(obj, cp$comp, rgse_sample_id(colnames(obj)))[rownames(tab)])
+  } else {
+    tab <- rgse_fixed_bcv_test(obj, cp$comp, bcv)$table
+  }
+  colnames(tab)[3] <- cp$lfc_name
+  list(status = "ok", n = n, bcv = bcv, table = tab, lfc = setNames(tab[[3]], tab$Gene_ID), fdr = setNames(tab$FDR, tab$Gene_ID))
 }
 
 safe_cor <- function(a, b) if (length(a) >= 3 && sd(a) > 0 && sd(b) > 0) round(cor(a, b), 4) else NA_real_
@@ -115,10 +218,11 @@ run_subset <- function(s) {
     in_comp <- any(grp_all[cp$samples %in% drop] %in% cp$comp)
     row <- data.frame(Run = run_name, Left_out = paste(requested_ids[s], collapse = ","), n_left_out = length(s),
                       Comparison = paste0("comp", cp$id), Contrast = cp$contrast, In_comparison = if (in_comp) "yes" else "no",
-                      Samples = paste(res$n, collapse = " / "), Status = res$status,
+                      Samples = paste(res$n, collapse = " / "), Status = res$status, Fixed_BCV = if (is.null(res$bcv) || is.na(res$bcv)) NA else res$bcv,
                       DEGs = NA, Up = NA, Down = NA, Main_DEGs = NA, Kept = NA, Lost = NA, Gained = NA, Sign_flips = NA,
                       r_logFC_all = NA, r_logFC_main_DEGs = NA, stringsAsFactors = FALSE)
     if (res$status == "ok") {
+      write.table(res$table, file = file.path(run_dir, paste0("comp", cp$id, "_DE_table.tsv")), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
       deg_p <- names(cp$fdr)[!is.na(cp$fdr) & cp$fdr < 0.05]
       deg_n <- names(res$fdr)[!is.na(res$fdr) & res$fdr < 0.05]
       lost <- setdiff(deg_p, deg_n); gained <- setdiff(deg_n, deg_p)
@@ -142,6 +246,7 @@ run_subset <- function(s) {
     }
     rows[[length(rows) + 1]] <- row
   }
+  if (qc_ready) run_qc(drop, run_dir, paste(requested_ids[s], collapse = ", "))
   if (length(list.files(run_dir)) == 0) unlink(run_dir, recursive = TRUE)
   cat(paste0("  ", run_name, ": done\n"))
   list(rows = do.call(rbind, rows), keep_fdr = keep_fdr)
@@ -189,10 +294,12 @@ writeLines(c(
   "Each run repeats every comparison with the same engine, filter, normalisation, covariates and contrast as the main run, on the remaining samples.", "",
   "leave_out_summary.tsv, one row per run and comparison:",
   "- In_comparison: 'yes' if a left-out sample belongs to one of the two conditions compared; otherwise the comparison changes only through the gene filter, the normalisation and the dispersion estimate.",
-  "- Samples: samples left in the first / second condition of the comparison. Status: 'ok', 'skipped (n<2 in X)' when a condition would keep fewer than 2 samples, or 'failed: <error>'.",
+  "- Samples: samples left in the first / second condition of the comparison. Status: 'ok', 'skipped (n<2 in X)' when a condition would keep fewer than 2 samples and no -bcv/-fixed_bcv value applies to the comparison, or 'failed: <error>'. Fixed_BCV: the -bcv/-fixed_bcv value used when a condition kept a single sample (edgeR exactTest at that dispersion), empty otherwise.",
   "- DEGs, Up, Down: genes at FDR < 0.05 in the leave-out run. Main_DEGs: the same in the main run. Kept, Lost, Gained: main-run DEGs still DEGs, no longer DEGs (including genes removed by the filter), and new DEGs.",
   "- Sign_flips: main-run DEGs whose logFC changes sign. r_logFC_all: Pearson correlation of the logFC with the main run over all genes tested in both; r_logFC_main_DEGs: the same over the main-run DEGs, the more informative one.",
   "without_<samples>/comp<N>_changes.tsv: the lost and gained genes, with their logFC and FDR in the main and the leave-out run.",
+  "without_<samples>/comp<N>_DE_table.tsv: the full differential expression table of the comparison in that run, with the same columns as the main DGE_analysis_comp<N>.txt.",
+  "without_<samples>/QC_norm.pdf and QC_adjusted.pdf: MDS-PCoA, PCA and hierarchical clustering of the remaining samples, from the normalised counts and, when the main run adjusted the counts for covariables or batch, from the counts adjusted again without the left-out samples, as in sections 6, 7 and 9 of the main QC PDFs.",
   "stable_DEGs_summary.tsv and stable_DEGs_comp<N>.tsv: main-run DEGs that stay at FDR < 0.05 in every run where the comparison could be tested, with their worst FDR across those runs."
 ), file.path(lo_dir, "README_leave_out.txt"))
 

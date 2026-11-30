@@ -108,7 +108,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -eT | -edger_test # Test used by edgeR: 'ql' (default, quasi-likelihood F-test, the method edgeR recommends, also used whenever there are covariables or '-lfc' is above 0) or 'exact' (the classic exactTest, which reanalyzerGSE used without covariables up to v4.1.0; keep it to reproduce older results)
 	        -lfc | -lfc_threshold # Minimum absolute log2 fold change to test against (0 by default, i.e. any change). Above 0 the null hypothesis becomes |log2FC| <= threshold, tested with edgeR glmTreat, DESeq2 results(lfcThreshold) or limma treat, so the FDR refers to changes larger than the threshold; this is the valid way to require a minimum fold change, unlike filtering the DEGs by logFC after testing. Not applied with 'wilcoxon'
 	        -lfS | -lfc_shrink # Whether to add a shrunkLFC column with DESeq2's lfcShrink (type 'ashr' if installed, 'normal' otherwise) to the DESeq2 tables ('yes' or 'no', by default). Shrunk fold changes do not inflate for low counts, so they are the better effect size for ranking and plotting; the logFC column and the p-values are not changed. Only used with '-Des DESeq2'
-	        -bcv | -fixed_bcv # Biological coefficient of variation used to test the comparisons in which a condition has a single sample ('none' by default: those comparisons get log2 fold changes only, with empty PValue and FDR). With a value, e.g. 0.1 for genetically identical model organisms or 0.4 for human samples as edgeR's user guide suggests, they are tested with edgeR's exactTest at that fixed dispersion (BCV squared), whatever '-Des' says. Those p-values rest on the assumed variability rather than on one estimated from the data. Comparisons with replicates on both sides are not affected
+	        -bcv | -fixed_bcv # Biological coefficient of variation used to test the comparisons in which a condition has a single sample ('none' by default: those comparisons get log2 fold changes only, with empty PValue and FDR). Either one value for all of them, e.g. 0.1 for genetically identical model organisms or 0.4 for human samples as edgeR's user guide suggests, or one per comparison as '<condition1>_vs_<condition2>=<BCV>' (either order), comma-separated, with an optional bare value as the default for the comparisons not listed, e.g. '0.3,ctrl_vs_KO=0.1'. Those comparisons are tested with edgeR's exactTest at that fixed dispersion (BCV squared), whatever '-Des' says, so the p-values rest on the assumed variability rather than on one estimated from the data. Comparisons with replicates on both sides are not affected, and the BCV estimated from the replicated conditions is reported with the methods of each comparison and in the QC PDF
 	        -Dfm | -design_formula # Custom model for the differential expression in R formula syntax, run on top of the pairwise comparisons that are always done. The factors are the designs given in '-D' (or detected from GEO), named D1, D2, ... in order, and the covariables of '-C', named Cov1, Cov2, ... e.g. '~ 0 + D1:D2' (one coefficient per genotype x treatment cell) or '~ D1 * D2'. Requires -Dcon. Not available with the Wilcoxon test
 	        -Dcon | -design_contrasts # Named contrasts to test on the model of -Dfm, in limma makeContrasts syntax on the coefficient names printed at the start of the differential expression (make.names of the model matrix columns), separated by ';', e.g. 'KO_vs_WT_in_MCAO=D1KO.D2MCAO-D1WT.D2MCAO;interaction=(D1KO.D2MCAO-D1KO.D2ctrl)-(D1WT.D2MCAO-D1WT.D2ctrl)'. Each contrast becomes one more DGE_analysis_compN table, with the same functional enrichment and report sections as the pairwise comparisons
 	        -fp | -fastp_mode # Whether to perform quality filtering on the raw reads by fastp ('yes' or 'no', by default)
@@ -123,7 +123,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -S | -stop # Manual stop so the automatically downloaded files can be manually modified ('yes' or 'no', by default)
 	        -pR | -pattern_to_remove # A pattern to exclude matching samples from downstream R processing only, i.e. QC figures and DGE analyses (by default 'none'). Unlike -regex/-regexExclude which filter raw reads before alignment, this option keeps all samples through alignment and counting but excludes matching ones at the R analysis stage; they are still used for the batch correction (ComBat-seq or limma) and the adjusted counts. Useful for removing outlier samples without re-running the full pipeline (e.g. resume from -Dm step4)
 	        -Dec | -differential_expr_comparisons # Restrict differential expression analyses to specific comparisons and control log2FC direction ('no' by default). Provide a comma-separated list using 'vs' as separator, e.g. 'AvsB,CvsD'. The order matters: the first element is the numerator, so positive log2FC = higher expression in the first element
-	        -los | -leave_out_samples # Samples to leave out in alternative differential expression runs, for comparison only ('no' by default). Either a comma-separated list of sample names as in the count table (e.g. 'S1_Rep1,S2_Rep3') or 'auto', which takes the samples flagged 'outlier' or 'check' by the sample outlier check of the normalised counts. The main run is never changed: the differential expression is repeated without each non-empty combination of those samples (2^n - 1 runs, at most 63, i.e. up to 6 samples) with the same engine, filter, covariates and comparisons, and DGE/leave_out/ gets, per run and comparison, the DEGs up/down, the DEGs lost and gained against the main run (with the gene tables), the logFC correlation with it, and the DEGs that stay significant in every run. Comparisons where a condition would keep fewer than 2 samples are skipped. Samples removed with -pattern_to_remove are not in the main run and cannot be left out
+	        -los | -leave_out_samples # Samples to leave out in alternative differential expression runs, for comparison only ('no' by default). Either a comma-separated list of sample names as in the count table (e.g. 'S1_Rep1,S2_Rep3') or 'auto', which takes the samples flagged 'outlier' or 'check' by the sample outlier check of the normalised counts. The main run is never changed: the differential expression is repeated without each non-empty combination of those samples (2^n - 1 runs, at most 63, i.e. up to 6 samples) with the same engine, filter, covariates and comparisons, and DGE/leave_out/ gets, per run and comparison, the DEGs up/down, the DEGs lost and gained against the main run (with the gene tables), the logFC correlation with it, the DEGs that stay significant in every run, each run's full DE tables, and the MDS-PCoA, PCA and dendrograms of the remaining samples (from the normalised and, when the main run adjusted the counts, the re-adjusted counts), all linked from the report. Comparisons where a condition would keep fewer than 2 samples are skipped, unless -bcv/-fixed_bcv gives a value for them. Samples removed with -pattern_to_remove are not in the main run and cannot be left out
 
 	        #### Functional enrichment/networking analyses
 	        -cPm | -clusterProfiler_method # Method for adjusting p.value in clusterProfiler iterations (one of 'holm','hochberg','hommel','bonferroni','BH','BY,'none', or 'fdr', by default)
@@ -755,8 +755,24 @@ fi
 if [ -z "$fixed_bcv" ]; then
 	fixed_bcv="none"
 fi
-if [ "$fixed_bcv" != "none" ] && { ! [[ "$fixed_bcv" =~ ^[0-9]*[.]?[0-9]+$ ]] || ! awk -v b="$fixed_bcv" 'BEGIN { exit !(b > 0) }'; }; then
-	echo "Error: -bcv/-fixed_bcv must be 'none' or a positive number, e.g. 0.1 or 0.4. You provided: $fixed_bcv"; exit 1
+if [ "$fixed_bcv" != "none" ]; then
+	_bcv_defaults=0
+	IFS=',' read -r -a _bcv_entries <<< "$fixed_bcv"
+	for _bcv_entry in "${_bcv_entries[@]}"; do
+		_bcv_entry=$(echo "$_bcv_entry" | xargs)
+		[ -z "$_bcv_entry" ] && continue
+		_bcv_value=${_bcv_entry##*=}
+		if [[ "$_bcv_entry" == *=* ]] && ! [[ "${_bcv_entry%=*}" =~ ^.+_vs_.+$ ]]; then
+			echo "Error: -bcv/-fixed_bcv entry '$_bcv_entry' should read <condition1>_vs_<condition2>=<BCV>, e.g. ctrl_vs_KO=0.1. You provided: $fixed_bcv"; exit 1
+		fi
+		if ! [[ "$_bcv_value" =~ ^[0-9]*[.]?[0-9]+$ ]] || ! awk -v b="$_bcv_value" 'BEGIN { exit !(b > 0) }'; then
+			echo "Error: -bcv/-fixed_bcv must be 'none', a positive number (e.g. 0.1 or 0.4) or comma-separated <condition1>_vs_<condition2>=<BCV> entries. You provided: $fixed_bcv"; exit 1
+		fi
+		[[ "$_bcv_entry" != *=* ]] && _bcv_defaults=$((_bcv_defaults + 1))
+	done
+	if [ "$_bcv_defaults" -gt 1 ]; then
+		echo "Error: -bcv/-fixed_bcv takes at most one value without a comparison name. You provided: $fixed_bcv"; exit 1
+	fi
 fi
 export RGSE_EDGER_TEST="$edger_test" RGSE_LFC_THRESHOLD="$lfc_threshold" RGSE_LFC_SHRINK="$lfc_shrink" RGSE_FIXED_BCV="$fixed_bcv"
 if [ -z "$clusterProfiler_gsea" ]; then

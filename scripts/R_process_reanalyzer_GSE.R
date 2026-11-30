@@ -321,67 +321,42 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
 ###### Batch effect correction/count adjustment if requested:
   # First check if covariable has been provided, and then that will be used with limma's removeBatchEffect() to perform an adjustment. 
   # If batch has also been provided, then it will be overwritten immediately below, as ComBat_seq is the preferred method
-  if(covariab != "none"){
+  batch_vector_file <- paste0(path,"/reads_study_info/batch_vector.txt")
+  batch_bio_file <- paste0(path,"/reads_study_info/batch_biological_variables.txt")
+  if (covariab != "none" || file.exists(batch_vector_file)){
     count_matrix <- as.matrix(gene_counts[,grep("Gene_ID|Length",colnames(gene_counts),invert=T)])
-    cov <- rgse_covariates_for_batch_removal(covs_all)
-    cat("\nProcessing counts (log2-CPM, prior.count=2) with limma::removeBatchEffect...\nApplied the covariates and group:\n"); print(data.frame(group=pheno$condition,covs_all,check.names=FALSE))
-    adjusted_counts <- limma::removeBatchEffect(x=edgeR::cpm(count_matrix, log=TRUE, prior.count=2),covariates=cov, group=pheno$condition)
-  }
-  if (file.exists(paste0(path,"/reads_study_info/batch_vector.txt")) && !file.exists(paste0(path,"/reads_study_info/batch_biological_variables.txt"))){
-    count_matrix <- as.matrix(gene_counts[,grep("Gene_ID|Length",colnames(gene_counts),invert=T)])
-    batch <- data.table::fread(paste0(path,"/reads_study_info/batch_vector.txt"),head=F,sep="*")$V1
-    batch <- unlist(strsplit(batch,","))
-    if(batch_format == "fact"){
-      adjusted_counts <- sva::ComBat_seq(count_matrix, batch=as.factor(batch), group=NULL)
-    } else {
-      adjusted_counts <- sva::ComBat_seq(count_matrix, batch=as.numeric(batch), group=NULL)
-    }
-    write.table(batch,file=paste0(path,"/reads_study_info/batch_vector.txt"),quote = F,row.names = F, col.names = F,sep = "\n"); print("BATCH DONE_1")    
-  } else if (file.exists(paste0(path,"/reads_study_info/batch_vector.txt")) && file.exists(paste0(path,"/reads_study_info/batch_biological_variables.txt"))){
-    count_matrix <- as.matrix(gene_counts[,grep("Gene_ID|Length",colnames(gene_counts),invert=T)])
-    batch <- data.table::fread(paste0(path,"/reads_study_info/batch_vector.txt"),head=F,sep="*")$V1
-    batch <- unlist(strsplit(batch,","))
-    biological_cov <- data.table::fread(paste0(path,"/reads_study_info/batch_biological_variables.txt"),head=F,sep="*")$V1
-    if (stringr::str_count(biological_cov," ") == 0){
-      group <- unlist(strsplit(biological_cov,","))
-      if(batch_format == "fact"){
-        adjusted_counts <- sva::ComBat_seq(count_matrix, batch=as.factor(batch), group=as.factor(group))
+    adjust_inputs <- list(condition = pheno$condition, covs = NULL, batch = NULL, biological = NULL, batch_format = batch_format)
+    if (file.exists(batch_vector_file)){
+      batch <- data.table::fread(batch_vector_file,head=F,sep="*")$V1
+      batch <- unlist(strsplit(batch,","))
+      adjust_inputs$batch <- batch
+      write.table(batch,file=batch_vector_file,quote = F,row.names = F, col.names = F,sep = "\n")
+      if (!file.exists(batch_bio_file)){
+        print("BATCH DONE_1")
       } else {
-        adjusted_counts <- sva::ComBat_seq(count_matrix, batch=as.numeric(batch), group=as.numeric(group))
-      }
-      write.table(batch,file=paste0(path,"/reads_study_info/batch_vector.txt"),quote = F,row.names = F, col.names = F,sep = "\n")
-      write.table(group,file=paste0(path,"/reads_study_info/batch_biological_variables.txt"),quote = F,row.names = F, col.names = F,sep = "\n"); print("BATCH DONE_2")      
-    } else {
-      covar_mat <- matrix(rep(1,stringr::str_count(gsub(" .*","",biological_cov),",")+1))
-      for (i in 1:(stringr::str_count(biological_cov," ") + 1)){
-        covar_mat <- cbind(covar_mat,as.numeric(unlist(strsplit(strsplit(biological_cov," ")[[1]][i],","))))
-      }
-      covar_mat <- covar_mat[,-1]
-      if(batch_format == "fact"){
-        adjusted_counts <- sva::ComBat_seq(count_matrix, batch=as.factor(batch), group=NULL, covar_mod=covar_mat)
-      } else {
-        adjusted_counts <- sva::ComBat_seq(count_matrix, batch=as.numeric(batch), group=NULL, covar_mod=covar_mat)
-      }
-      write.table(batch,file=paste0(path,"/reads_study_info/batch_vector.txt"),quote = F,row.names = F, col.names = F,sep = "\n")
-      write.table(covar_mat,file=paste0(path,"/reads_study_info/batch_biological_variables.txt"),quote = F,row.names = F, col.names = F,sep = "\t"); print("BATCH DONE_3")      
-    }
-  }
-  quantile.normalize <- function(x, target){
-    sort(target)[rank(x, ties.method = "first")]
-  }
-  # Before writing the counts, quantile normalization for the adjusted counts if negative values present:
-  if (exists("adjusted_counts")){
-    adjusted_on_log <- covariab != "none" && !file.exists(paste0(path,"/reads_study_info/batch_vector.txt"))
-    if(adjusted_on_log || any(adjusted_counts<0)){
-        counts.quant <- matrix(0, nrow=nrow(count_matrix), ncol=ncol(count_matrix), dimnames=dimnames(adjusted_counts))
-        for (i in 1:ncol(counts.quant)){
-          counts.quant[,i] <- quantile.normalize(adjusted_counts[,i], count_matrix[,i])
+        biological_cov <- data.table::fread(batch_bio_file,head=F,sep="*")$V1
+        if (stringr::str_count(biological_cov," ") == 0){
+          group <- unlist(strsplit(biological_cov,","))
+          adjust_inputs$biological <- group
+          write.table(group,file=batch_bio_file,quote = F,row.names = F, col.names = F,sep = "\n"); print("BATCH DONE_2")
+        } else {
+          covar_mat <- matrix(rep(1,stringr::str_count(gsub(" .*","",biological_cov),",")+1))
+          for (i in 1:(stringr::str_count(biological_cov," ") + 1)){
+            covar_mat <- cbind(covar_mat,as.numeric(unlist(strsplit(strsplit(biological_cov," ")[[1]][i],","))))
+          }
+          covar_mat <- covar_mat[,-1]
+          adjust_inputs$biological <- covar_mat
+          write.table(covar_mat,file=batch_bio_file,quote = F,row.names = F, col.names = F,sep = "\t"); print("BATCH DONE_3")
         }
-        adjusted_counts <- counts.quant
       }
+    } else {
+      adjust_inputs$covs <- covs_all
+      cat("\nProcessing counts (log2-CPM, prior.count=2) with limma::removeBatchEffect...\nApplied the covariates and group:\n"); print(data.frame(group=pheno$condition,covs_all,check.names=FALSE))
+    }
+    adjusted_counts <- rgse_adjust_counts(count_matrix, adjust_inputs)
     write.table(adjusted_counts,
                 file=paste0(output_dir,"/counts_adjusted.txt"),quote = F,row.names = F, col.names = T,sep = "\t")
-  }  
+  }
 
 ###### Get edgeR object and normalized counts:
   suppressMessages(library(edgeR,quiet = T,warn.conflicts = F))  
@@ -911,6 +886,13 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
     dir.create(paste0(output_dir,"/DGE"),showWarnings=F)
     files_designs <- rgse_design_files(paste0(path,"/reads_study_info"))
     seen_design_keys <- character(0)
+    fixed_bcv_spec <- rgse_fixed_bcv_spec()
+    fixed_bcv_seen <- character(0)
+    write_de_method <- function(comp_id, contrast, method, samples_txt, bcv) {
+      f <- paste0(output_dir, "/DGE/de_methods.txt")
+      if (!file.exists(f)) writeLines("Comparison\tContrast\tMethod\tFilter\tSamples\tBCV", f)
+      write(paste(comp_id, contrast, method, filter_option, samples_txt, rgse_bcv_txt(bcv), sep = "\t"), file = f, append = TRUE)
+    }
     batch_vector_file <- paste0(path,"/reads_study_info/batch_vector.txt")
     for (n in 1:length(files_designs)){
       z <- files_designs[n]
@@ -1061,21 +1043,20 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
         cond1 <- list_combinations[[i]][1]
         cond2 <- list_combinations[[i]][2]
         group_counts <- table(as.character(edgeR_object_norm_temp_to_process$samples$group))
-        fixed_bcv <- suppressWarnings(as.numeric(Sys.getenv("RGSE_FIXED_BCV", "none")))
+        pair_key <- rgse_pair_key(list_combinations[[i]])
+        fixed_bcv_seen <- c(fixed_bcv_seen, pair_key)
+        fixed_bcv <- rgse_fixed_bcv_for(fixed_bcv_spec, list_combinations[[i]])
+        contrast_txt <- paste(sub("^__","",list_combinations[[i]]), collapse=" vs ")
+        samples_txt <- paste0(group_counts[cond1], " vs ", group_counts[cond2])
         if ((group_counts[cond1] == 1 || group_counts[cond2] == 1) && !is.na(fixed_bcv)) {
-          de_method <- paste0("edgeR exactTest at a fixed BCV of ", fixed_bcv, " (dispersion ", signif(fixed_bcv^2, 4), "), as a condition has a single sample")
-          et <- exactTest(edgeR_object_norm_temp_to_process, pair = c(cond2, cond1), dispersion = fixed_bcv^2)
-          tab <- topTags(et, n = Inf, sort.by = "none")$table
-          manual_table <- data.frame(Gene_ID = tab$Gene_ID, Length = tab$Length, logFC = tab$logFC, logCPM = tab$logCPM, PValue = tab$PValue, FDR = tab$FDR)
-          rownames(manual_table) <- manual_table$Gene_ID
-          dge_results <- list(table = manual_table)
-          cat(paste0("\n", paste(sub("^__","",list_combinations[[i]]), collapse=" vs "), " (positive log2FC = higher in ", sub("^__","",cond1), "): ", de_method, "\n",
+          de_res <- rgse_fixed_bcv_test(edgeR_object_norm_temp_to_process, list_combinations[[i]], fixed_bcv)
+          de_method <- de_res$method
+          dge_results <- list(table = de_res$table)
+          manual_table <- de_res$table
+          cat(paste0("\n", contrast_txt, " (positive log2FC = higher in ", sub("^__","",cond1), "): ", de_method, "\n",
                      "  genes tested: ", nrow(manual_table), " | FDR<=0.05: ", sum(manual_table$FDR <= 0.05, na.rm=TRUE),
                      " (up: ", sum(manual_table$FDR <= 0.05 & manual_table$logFC > 0, na.rm=TRUE), ", down: ", sum(manual_table$FDR <= 0.05 & manual_table$logFC < 0, na.rm=TRUE), ")\n"))
-          de_methods_file <- paste0(output_dir,"/DGE/de_methods.txt")
-          if (!file.exists(de_methods_file)) writeLines("Comparison\tContrast\tMethod\tFilter\tSamples", de_methods_file)
-          write(paste(paste0("comp", i+existing), paste(sub("^__","",list_combinations[[i]]), collapse=" vs "), de_method, filter_option,
-                      paste0(group_counts[cond1], " vs ", group_counts[cond2]), sep="\t"), file=de_methods_file, append=TRUE)
+          write_de_method(paste0("comp", i+existing), contrast_txt, de_method, samples_txt, fixed_bcv)
           colnames(dge_results$table)[3] <- paste0("logFC",paste(sub("__","",list_combinations[[i]]),collapse = "__VS__"))
           if (venn_volcano!="no"){
             myLabel1=gsub("^_","",gsub("_+","_",gsub("[^[:alnum:]_]+", "_", paste(list_combinations[[i]], collapse = '_vs_'))))
@@ -1083,6 +1064,7 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
           }
         } else if (group_counts[cond1] == 1 || group_counts[cond2] == 1) {
           cat(paste0("\nSkipping standard statistical testing for ", cond1, " vs ", cond2, " because at least one condition has only 1 replicate. Computing manual logFC instead (set -bcv/-fixed_bcv to test it at a fixed dispersion).\n"))
+          write_de_method(paste0("comp", i+existing), contrast_txt, "log2 fold change only, as a condition has a single sample (no -bcv/-fixed_bcv value for it)", samples_txt, NA)
           norm_counts_cpm <- cpm(edgeR_object_norm_temp_to_process, log=TRUE)
           samples_cond1 <- rownames(edgeR_object_norm_temp_to_process$samples)[edgeR_object_norm_temp_to_process$samples$group == cond1]
           samples_cond2 <- rownames(edgeR_object_norm_temp_to_process$samples)[edgeR_object_norm_temp_to_process$samples$group == cond2]
@@ -1114,10 +1096,8 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
                      " (up: ", sum(tab$FDR <= 0.05 & tab$logFC > 0, na.rm=TRUE), ", down: ", sum(tab$FDR <= 0.05 & tab$logFC < 0, na.rm=TRUE), ")\n"))
           top2 <- tab[!is.na(tab$FDR) & tab$FDR <= 0.05, intersect(c("Gene_ID","logFC","logCPM","PValue","FDR"), colnames(tab))]
           if (nrow(top2) > 0) print(head(top2[order(-abs(top2$logFC)), ], 20), row.names=FALSE)
-          de_methods_file <- paste0(output_dir,"/DGE/de_methods.txt")
-          if (!file.exists(de_methods_file)) writeLines("Comparison\tContrast\tMethod\tFilter\tSamples", de_methods_file)
-          write(paste(paste0("comp", i+existing), paste(sub("^__","",list_combinations[[i]]), collapse=" vs "), de_method, filter_option,
-                      paste0(group_counts[cond1], " vs ", group_counts[cond2]), sep="\t"), file=de_methods_file, append=TRUE)
+          if (pair_key %in% names(fixed_bcv_spec$pairs)) cat(paste0("fixed_bcv entry ", fixed_bcv_spec$labels[[pair_key]], " not used: both conditions have replicates, so the dispersion is estimated from them.\n"))
+          write_de_method(paste0("comp", i+existing), contrast_txt, de_method, samples_txt, de_res$bcv)
           colnames(dge_results$table)[3] <- paste0("logFC",paste(sub("__","",list_combinations[[i]]),collapse = "__VS__"))
           if (venn_volcano!="no"){
             myLabel1=gsub("^_","",gsub("_+","_",gsub("[^[:alnum:]_]+", "_", paste(list_combinations[[i]], collapse = '_vs_'))))
@@ -1131,6 +1111,9 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
       }
     }
     }
+    fixed_bcv_unmatched <- setdiff(names(fixed_bcv_spec$pairs), fixed_bcv_seen)
+    if (length(fixed_bcv_unmatched)) cat(paste0("\nWARNING: these fixed_bcv entries match none of the comparisons and were not used: ",
+                                                 paste(fixed_bcv_spec$labels[fixed_bcv_unmatched], collapse = ", "), "\n"))
   ## Custom model and named contrasts (design_formula / design_contrasts), on top of the pairwise comparisons:
     custom_formula <- Sys.getenv("RGSE_DESIGN_FORMULA", "")
     custom_contrasts <- Sys.getenv("RGSE_DESIGN_CONTRASTS", "")
@@ -1180,9 +1163,7 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
                    "  genes tested: ", nrow(tab), " | FDR<=0.05: ", sum(tab$FDR <= 0.05, na.rm = TRUE),
                    " (up: ", sum(tab$FDR <= 0.05 & tab[[3]] > 0, na.rm = TRUE), ", down: ", sum(tab$FDR <= 0.05 & tab[[3]] < 0, na.rm = TRUE), ")\n"))
         write.table(paste0("\nComparison number ", k, ": __", cname), file = paste0(output_dir, "/DGE/list_comp.txt"), quote = FALSE, row.names = FALSE, col.names = FALSE, sep = "\n", append = TRUE)
-        de_methods_file <- paste0(output_dir, "/DGE/de_methods.txt")
-        if (!file.exists(de_methods_file)) writeLines("Comparison\tContrast\tMethod\tFilter\tSamples", de_methods_file)
-        write(paste(paste0("comp", k), paste0(cname, " = ", cm_expr[[j]]), de_res$method, filter_option, paste0(nrow(design_cm), " in the model"), sep = "\t"), file = de_methods_file, append = TRUE)
+        write_de_method(paste0("comp", k), paste0(cname, " = ", cm_expr[[j]]), de_res$method, paste0(nrow(design_cm), " in the model"), de_res$bcv)
         if (venn_volcano != "no") {
           myLabel1 <- gsub("^_", "", gsub("_+", "_", gsub("[^[:alnum:]_]+", "_", cname)))
           Volcano(list(table = tab), paste(output_dir, "/DGE/Volcano_plot_", myLabel1, ".pdf", sep = ""), myLabel1)

@@ -90,7 +90,104 @@ rgse_de_table <- function(y, logFC, logCPM, stat, stat_name, p, fdr) {
   tab
 }
 
+.rgse_bcv_cache <- new.env()
+
+rgse_common_bcv <- function(y, design = NULL) {
+  key <- paste(c(dim(y), colnames(y), as.character(y$samples$group), if (!is.null(design)) c(dim(design), design)), collapse = "\r")
+  if (!is.null(.rgse_bcv_cache[[key]])) return(.rgse_bcv_cache[[key]])
+  bcv <- tryCatch(suppressWarnings({
+    d <- if (is.null(design)) edgeR::estimateDisp(y, robust = TRUE) else edgeR::estimateDisp(y, design, robust = TRUE)
+    sqrt(d$common.dispersion)
+  }), error = function(e) NA_real_)
+  if (length(bcv) != 1 || !is.finite(bcv)) bcv <- NA_real_
+  .rgse_bcv_cache[[key]] <- bcv
+  bcv
+}
+
+rgse_bcv_txt <- function(bcv) if (is.null(bcv) || length(bcv) != 1 || is.na(bcv)) "" else as.character(signif(bcv, 3))
+
+rgse_pair_key <- function(comp) paste(sort(sub("^__", "", as.character(comp))), collapse = "\r")
+
+rgse_fixed_bcv_spec <- function(txt = Sys.getenv("RGSE_FIXED_BCV", "none")) {
+  spec <- list(default = NA_real_, pairs = numeric(0), labels = character(0))
+  txt <- trimws(txt)
+  if (txt %in% c("", "none")) return(spec)
+  for (entry in trimws(strsplit(txt, ",", fixed = TRUE)[[1]])) {
+    if (entry == "") next
+    v <- suppressWarnings(as.numeric(trimws(sub("^.*=", "", entry))))
+    if (is.na(v) || v <= 0) stop("fixed_bcv: '", entry, "' does not end in a positive number")
+    if (!grepl("=", entry, fixed = TRUE)) {
+      spec$default <- v
+      next
+    }
+    key <- trimws(sub("=[^=]*$", "", entry))
+    conds <- trimws(strsplit(key, "_vs_", fixed = TRUE)[[1]])
+    if (length(conds) != 2 || any(conds == "")) stop("fixed_bcv: '", entry, "' should read <condition1>_vs_<condition2>=<BCV>")
+    k <- rgse_pair_key(conds)
+    spec$pairs[k] <- v
+    spec$labels[k] <- key
+  }
+  spec
+}
+
+rgse_fixed_bcv_for <- function(spec, comp) {
+  k <- rgse_pair_key(comp)
+  if (k %in% names(spec$pairs)) unname(spec$pairs[k]) else spec$default
+}
+
+rgse_fixed_bcv_test <- function(y, comp, bcv) {
+  et <- edgeR::exactTest(y, pair = rev(comp), dispersion = bcv^2)
+  tt <- edgeR::topTags(et, n = Inf, sort.by = "none")$table
+  tab <- data.frame(Gene_ID = tt$Gene_ID, Length = tt$Length, logFC = tt$logFC, logCPM = tt$logCPM, PValue = tt$PValue, FDR = tt$FDR, stringsAsFactors = FALSE)
+  rownames(tab) <- tab$Gene_ID
+  list(table = tab, bcv = bcv,
+       method = paste0("edgeR exactTest at a fixed BCV of ", bcv, " (dispersion ", signif(bcv^2, 4), "), as a condition has a single sample"))
+}
+
+rgse_adjust_counts <- function(count_matrix, a) {
+  adjusted <- NULL
+  if (!is.null(a$covs)) {
+    adjusted <- limma::removeBatchEffect(x = edgeR::cpm(count_matrix, log = TRUE, prior.count = 2),
+                                         covariates = rgse_covariates_for_batch_removal(a$covs), group = a$condition)
+  }
+  if (!is.null(a$batch)) {
+    as_fmt <- function(v) if (a$batch_format == "fact") as.factor(v) else as.numeric(v)
+    if (is.null(a$biological)) {
+      adjusted <- sva::ComBat_seq(count_matrix, batch = as_fmt(a$batch), group = NULL)
+    } else if (is.matrix(a$biological)) {
+      adjusted <- sva::ComBat_seq(count_matrix, batch = as_fmt(a$batch), group = NULL, covar_mod = a$biological)
+    } else {
+      adjusted <- sva::ComBat_seq(count_matrix, batch = as_fmt(a$batch), group = as_fmt(a$biological))
+    }
+  }
+  if (is.null(adjusted)) return(NULL)
+  if ((!is.null(a$covs) && is.null(a$batch)) || any(adjusted < 0)) {
+    quant <- matrix(0, nrow = nrow(count_matrix), ncol = ncol(count_matrix), dimnames = dimnames(adjusted))
+    for (i in seq_len(ncol(quant))) quant[, i] <- sort(count_matrix[, i])[rank(adjusted[, i], ties.method = "first")]
+    adjusted <- quant
+  }
+  adjusted
+}
+
+rgse_subset_adjust_inputs <- function(a, idx) {
+  if (is.null(a)) return(NULL)
+  a$condition <- a$condition[idx]
+  if (!is.null(a$covs)) {
+    a$covs <- droplevels(a$covs[idx, , drop = FALSE])
+    a$covs <- a$covs[, vapply(a$covs, function(x) length(unique(x)) > 1, logical(1)), drop = FALSE]
+    if (ncol(a$covs) == 0) a$covs <- NULL
+  }
+  if (!is.null(a$batch)) a$batch <- a$batch[idx]
+  if (!is.null(a$biological)) a$biological <- if (is.matrix(a$biological)) a$biological[idx, , drop = FALSE] else a$biological[idx]
+  if (!is.null(a$batch) && length(unique(a$batch)) < 2) {
+    a$batch <- NULL
+    a$biological <- NULL
+  }
+  a
+}
+
 rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse_de_settings()) {
+  bcv <- NULL
   groups <- as.character(y$samples$group)
   cd <- rgse_covariate_design(groups, covs)
   covs <- cd$covs
@@ -100,6 +197,7 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
   if (engine == "edgeR") {
     if (settings$edger_test == "exact" && is.null(covs) && settings$lfc == 0) {
       if (is.null(y$common.dispersion)) y <- edgeR::estimateDisp(y, robust = TRUE)
+      bcv <- if (is.na(y$common.dispersion)) NA_real_ else sqrt(y$common.dispersion)
       if (is.na(y$common.dispersion)) y$common.dispersion <- 0.4^2
       tab <- edgeR::topTags(edgeR::exactTest(y, pair = rev(comp)), n = nrow(y), adjust.method = "BH", sort.by = "PValue")$table
     } else {
@@ -155,7 +253,8 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
   } else {
     stop("Unknown differential expression engine: ", engine)
   }
-  list(table = tab, method = rgse_de_method_label(engine, settings, covs), notes = cd$notes)
+  if (is.null(bcv)) bcv <- rgse_common_bcv(y, design)
+  list(table = tab, method = rgse_de_method_label(engine, settings, covs), notes = cd$notes, bcv = bcv)
 }
 
 rgse_replicate_outliers <- function(y, comp, ids = colnames(y)) {
@@ -209,6 +308,7 @@ rgse_de_test_contrast <- function(y, design, cvec, engine = "edgeR", settings = 
   lfc_txt <- if (settings$lfc > 0) paste0(", H0: |log2FC| <= ", settings$lfc) else ""
   if (engine == "edgeR") {
     y <- edgeR::estimateDisp(y, design, robust = TRUE)
+    bcv <- if (is.na(y$common.dispersion)) NA_real_ else sqrt(y$common.dispersion)
     fit <- edgeR::glmQLFit(y, design, robust = TRUE)
     res <- if (settings$lfc > 0) edgeR::glmTreat(fit, contrast = cvec, lfc = settings$lfc) else edgeR::glmQLFTest(fit, contrast = cvec)
     tab <- edgeR::topTags(res, n = nrow(y), adjust.method = "BH", sort.by = "PValue")$table
@@ -244,7 +344,8 @@ rgse_de_test_contrast <- function(y, design, cvec, engine = "edgeR", settings = 
   } else {
     stop("the custom model needs edgeR, DESeq2 or limma, not ", engine)
   }
-  list(table = tab, method = paste0(method, " (custom model", if (nzchar(label)) paste0(" ", label) else "", lfc_txt, ")"))
+  if (engine != "edgeR") bcv <- rgse_common_bcv(y, design)
+  list(table = tab, method = paste0(method, " (custom model", if (nzchar(label)) paste0(" ", label) else "", lfc_txt, ")"), bcv = bcv)
 }
 
 rgse_design_key <- function(v) paste(match(as.character(v), unique(as.character(v))), collapse = ",")

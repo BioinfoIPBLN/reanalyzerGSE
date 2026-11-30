@@ -53,6 +53,7 @@ SECTION_PROMPTS = {
     "11_top100_spearman_corr.tsv": "Assess sample clustering based on the top 100 most variable genes.",
     "12_condition_pairwise_means.tsv": "Evaluate mean expression correlation across experimental conditions.",
     "13_gene_body_coverage.tsv": "Assess 5'-to-3' transcript coverage uniformity across gene bodies. Flag 3' bias or RNA degradation.",
+    "14_dispersion.tsv": "Interpret edgeR's biological coefficient of variation: the common BCV is the typical variation between replicates (about 0.1 for genetically identical model organisms, 0.4 or more for human samples). State whether it is unusually high and what that implies for power.",
 }
 
 def ask_llm(cfg, task_prompt, table_text):

@@ -6,6 +6,7 @@ rgse_load_env(file.path(commandArgs(trailingOnly=TRUE)[3],"QC_and_others/globale
 # them afterwards to make sure the definitions on disk win over any stale copy in the dump:
 source(file.path(.rgse_scripts_dir, "R_qs_helpers.R"))
 source(file.path(.rgse_scripts_dir, "R_net_config.R"))
+source(file.path(.rgse_scripts_dir, "R_qc_plot_helpers.R"))
 .rgse_net_configure()
 
 args = commandArgs(trailingOnly=TRUE)
@@ -117,16 +118,8 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
 
 ### Prepare colors :
   group <- x$samples$group
-  col.group <- as.factor(group)
-  # levels(col.group) <- RColorBrewer::brewer.pal(nlevels(col.group), "Set1")
-  # Not enough colors sometimes, so I get random colors:
-  color = grDevices::colors()[grep('gr(a|e)y|white', grDevices::colors(), invert = TRUE)] # Get a list of non-gray or white colors
-  contrast <- sapply(color,colorspace::contrast_ratio); contrast <- contrast[contrast>4] # Ensure a high contrast here and below (>4 on W3C standard)
-  contrast2 <- unique(t(combn(unique(names(contrast)),2))[apply(t(combn(unique(names(contrast)),2)),1,function(x){colorspace::contrast_ratio(x[1],col2=x[2])}) > 4])
-  levels(col.group) <- rgse_stable_sample(contrast2, nlevels(col.group)); col.group <- as.character(col.group)
-  # Name the color vector by normalized sample name for correct mapping after reordering (e.g. corrplot AOE)
-  sample_names_for_col <- rgse_resolve_collisions(rgse_sample_id(colnames(x$counts)), colnames(x$counts), "count column names")
-  names(col.group) <- sample_names_for_col
+  col.group <- rgse_qc_group_colours(group, colnames(x$counts))
+  sample_names_for_col <- names(col.group)
   leaf_colours <- function(hc) {
     cols <- unname(col.group[hc$labels[hc$order]])
     cols[is.na(cols)] <- "black"
@@ -586,45 +579,12 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   ### 5.1. MDS_norm
   cat("\n[6/12] MDS-PCoA plots\n")
   open_section_pdf("06_mds_pcoa")
-  par(mar = c(5, 4, 4, 2))
-  z <- plotMDS(lcpm2_no_log, labels=targets$Name, col=col.group, gene.selection = "pairwise", plot=F)
-  edge <- sd(z$x)
-  plotMDS(lcpm2_no_log, labels=targets$Name, col=col.group, gene.selection = "pairwise",xlim=c(min(z$x)-edge,max(z$x) + edge))
-  abline(h = 0, v = 0, col = "lightgray", lty = "dashed")
-  title(main="MDS-PCoA Sample Names Norm")
-  
-  z <- plotMDS(lcpm2_no_log, labels=targets$Filename, col=col.group, gene.selection = "pairwise", plot=F)
-  edge <- sd(z$x)
-  plotMDS(lcpm2_no_log, labels=targets$Filename, col=col.group, gene.selection = "pairwise",xlim=c(min(z$x)-edge,max(z$x) + edge))
-  abline(h = 0, v = 0, col = "lightgray", lty = "dashed")
-  title(main="MDS-PCoA Sample Names Norm")
-
-  ### 5.2. MDS_log_norm
-  z <- plotMDS(lcpm2, labels=targets$Name, col=col.group, gene.selection = "pairwise", plot=F)
-  edge <- sd(z$x)
-  plotMDS(lcpm2, labels=targets$Name, col=col.group, gene.selection = "pairwise",xlim=c(min(z$x)-edge,max(z$x) + edge))
-  abline(h = 0, v = 0, col = "lightgray", lty = "dashed")
-  title(main="MDS-PCoA Sample Names log2 Norm")
-  
-  z <- plotMDS(lcpm2, labels=targets$Filename, col=col.group, gene.selection = "pairwise", plot=F)
-  edge <- sd(z$x)
-  plotMDS(lcpm2, labels=targets$Filename, col=col.group, gene.selection = "pairwise",xlim=c(min(z$x)-edge,max(z$x) + edge))
-  abline(h = 0, v = 0, col = "lightgray", lty = "dashed")
-  title(main="MDS-PCoA Sample Names log2 Norm")
+  z <- rgse_qc_mds_pages(lcpm2_no_log, lcpm2, targets, col.group)
   
   ### 6. PCA
   cat("\n[7/12] PCA plots\n")
   open_section_pdf("07_pca")
-  data_pca <- as.data.frame(t(lcpm2))
-  rownames(data_pca) <- targets$Name
-  data_pca.PC = prcomp(data_pca)
-  data_pca$Type <- targets$Type
-  data_pca$Filename <- targets$Filename
-  data_pca$Name <- targets$Name
-  print(suppressWarnings(autoplot(data_pca.PC,label=T,data=data_pca,colour=col.group,label.size=3,label.repel=T) + theme_minimal() + ggtitle("PCA (log2-CPM)")))
-  
-  rownames(data_pca) <- data_pca$Filename
-  print(suppressWarnings(autoplot(data_pca.PC,label=T,data=data_pca,colour=col.group,label.size=3,label.repel=T) + theme_minimal() + ggtitle("PCA (log2-CPM)")))
+  data_pca.PC <- rgse_qc_pca_pages(lcpm2, targets, col.group)
 
   tryCatch({
     write.table(cor_sp, file = file.path(tables_dir, "05_spearman_correlation.tsv"), sep = "\t", quote = FALSE)
@@ -655,24 +615,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   ### 8.1. Dendogram cluster raw norm
   cat("\n[9/12] Dendrograms (all genes)\n")
   open_section_pdf("09_dendrograms")
-  par(mfrow=c(1,1), mar=c(8, 4, 4, 2),col.main="royalblue4", col.lab="royalblue4", col.axis="royalblue4", bg="white", fg="royalblue4", font=2, cex.axis=0.6, cex.main=0.8)
-  pr.hc.c <- hclust(na.omit(dist(t(cpm(x2$counts,log=F)),method = "euclidean")))
-  pr.hc.c$labels <- rgse_sample_id(pr.hc.c$labels)
-  plot(pr.hc.c, xlab="Sample Distance",main=paste("Hierarchical Clustering of normalized counts all genes from samples of ", label, sep=""), cex=0.5)
-  
-  ### 8.2. Dendogram cluster raw norm colored
-  suppressWarnings(print(ggdendrogram(pr.hc.c, rotate = FALSE, theme_dendro=F) + theme_minimal() + theme(axis.text.x = element_text(face="bold", color=leaf_colours(pr.hc.c))) + 
-    labs(title=paste("Hierarchical Clustering of normalized counts from samples of ", label, sep=""), y="Height",x="Samples") + ggpubr::rotate_x_text() + ylim(c(min(pr.hc.c$height),tail(sort(pr.hc.c$height),2)[1]))))
-  
-  ### 8.3. Dendogram cluster raw norm log
-  par(mfrow=c(1,1), mar=c(8, 4, 4, 2),col.main="royalblue4", col.lab="royalblue4", col.axis="royalblue4", bg="white", fg="royalblue4", font=2, cex.axis=0.6, cex.main=0.8)
-  pr.hc.c <- hclust(na.omit(dist(t(cpm(x2$counts,log=T)),method = "euclidean")))
-  pr.hc.c$labels <- rgse_sample_id(pr.hc.c$labels)
-  plot(pr.hc.c, xlab="Sample Distance",main=paste("Hierarchical Clustering of log2 normalized counts all genes from samples of ", label, sep=""), cex=0.5)
-  
-  ### 8.4. Dendogram cluster raw norm log colored
-  suppressWarnings(print(ggdendrogram(pr.hc.c, rotate = FALSE, theme_dendro=F) + theme_minimal() + theme(axis.text.x = element_text(face="bold", color=leaf_colours(pr.hc.c))) +
-    labs(title=paste("Hierarchical Clustering of normalized counts from samples of ", label, sep=""), y="Height",x="Samples") + ggpubr::rotate_x_text() + ylim(c(min(pr.hc.c$height),tail(sort(pr.hc.c$height),2)[1]))))
+  rgse_qc_dendrogram_pages(x2, label, col.group)
 
   tryCatch({
     dist_mat <- as.matrix(dist(t(cpm(x2$counts, log = TRUE)), method = "euclidean"))
@@ -1148,6 +1091,20 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     })
   }
 
+ cat("\n[14] Biological coefficient of variation\n")
+  tryCatch({
+    if (is.null(x2$tagwise.dispersion) || is.null(x2$trended.dispersion) || is.null(x2$common.dispersion) || is.na(x2$common.dispersion)) stop("the dispersion could not be estimated, as no condition has replicates")
+    open_section_pdf("14_dispersion")
+    par(mfrow = c(1, 1), mar = c(5, 4, 4, 2))
+    plotBCV(x2, main = paste0("Biological coefficient of variation (common BCV ", signif(sqrt(x2$common.dispersion), 3), ")"))
+    disp_df <- data.frame(Statistic = c("common_BCV", "trended_BCV_median", "genewise_BCV_q25", "genewise_BCV_median", "genewise_BCV_q75"),
+                          Value = signif(c(sqrt(x2$common.dispersion), median(sqrt(x2$trended.dispersion)), quantile(sqrt(x2$tagwise.dispersion), c(0.25, 0.5, 0.75))), 4))
+    write.table(disp_df, file = file.path(tables_dir, "14_dispersion.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
+  }, error = function(e) {
+    cat(paste("\nSkipping the BCV plot:", conditionMessage(e), "\n"))
+    qc_blocks <<- setdiff(qc_blocks, "14_dispersion")
+  })
+
  cat("\n[QC] All sections complete, closing PDF\n")
  while (!is.null(dev.list())) dev.off()
 
@@ -1165,6 +1122,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
    "10_top_overrepresented" = "Most abundant genes: share of each sample's reads taken by its top 5 and top 10 genes, to spot libraries dominated by a few genes (e.g. rRNA or mitochondrial).",
    "11_top100_correlation" = "Correlation on the 100 most variable genes: Spearman and Pearson matrices and a Ward.D2 dendrogram, from the log2 normalised CPM of those genes.",
    "12_scatter_condition" = "Condition scatter plots: mean log2 normalised CPM of each gene in one condition against another, for every pair of conditions, with their correlation and the identity line.",
+   "14_dispersion" = "Biological coefficient of variation: edgeR's BCV of every gene against its average log-CPM, with the common and trended values, estimated from the replicated conditions; the common BCV is the typical variation between replicates (about 0.1 for genetically identical model organisms, 0.4 or more for human samples) and is the value to consider for -bcv/-fixed_bcv in comparisons with a single sample.",
    "13_gene_body_coverage" = "Gene body coverage: average read coverage along the gene body, 5' to 3', for each BAM (up to 50,000 transcripts of at least 100 bp); a slope points to 3' or 5' bias from RNA degradation or library preparation."
  )
  tryCatch({

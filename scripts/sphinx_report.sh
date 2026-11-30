@@ -880,7 +880,25 @@ print(f"The differential expression was repeated without each non-empty combinat
       "Lost and gained genes are counted against the main run's DEGs (FDR < 0.05); 'r DEGs' is the Pearson "
       "correlation of the logFC with the main run over its DEGs. 'In comparison' tells whether a left-out sample "
       "belongs to one of the two conditions compared; if not, the comparison changes only through the gene "
-      "filter, the normalisation and the dispersion estimate. Click a count of lost or gained genes for the list.")
+      "filter, the normalisation and the dispersion estimate. Click a count of DEGs for the run's full table, "
+      "or a count of lost or gained genes for the list.")
+
+rows = list(csv.DictReader(open(os.path.join(lo, "leave_out_summary.tsv")), delimiter="\t"))
+runs = list(dict.fromkeys((r["Run"], r["Left_out"]) for r in rows))
+qc_links = []
+for run, left in runs:
+    links = [f"`{label} <leave_out/{run}/{f}>`__" for f, label in (("QC_norm.pdf", "normalised"), ("QC_adjusted.pdf", "adjusted"))
+             if os.path.isfile(os.path.join(lo, run, f))]
+    if links:
+        qc_links.append((left, " · ".join(links)))
+if qc_links:
+    print("\nMDS-PCoA, PCA and hierarchical clustering of the samples left in each run, as in sections 6, 7 and 9 of the main QC PDFs:")
+    print("\n.. list-table::")
+    print("   :header-rows: 1\n")
+    print("   * - Left out\n     - QC figures")
+    for left, links in qc_links:
+        print("   * - " + left.replace(",", ", "))
+        print("     - " + links)
 
 stable = list(csv.DictReader(open(os.path.join(lo, "stable_DEGs_summary.tsv")), delimiter="\t"))
 print("\n.. list-table:: DEGs of the main run that stay significant in every leave-out run")
@@ -898,7 +916,6 @@ for r in stable:
     for c in (r["Contrast"], r["Main_DEGs"], r["Runs_tested"], st):
         print("     - " + (c or "-"))
 
-rows = list(csv.DictReader(open(os.path.join(lo, "leave_out_summary.tsv")), delimiter="\t"))
 stable_by = {r["Comparison"]: r for r in stable}
 for comp in dict.fromkeys(r["Comparison"] for r in rows):
     sub = [r for r in rows if r["Comparison"] == comp]
@@ -918,7 +935,11 @@ for comp in dict.fromkeys(r["Comparison"] for r in rows):
         def cnt(v):
             return f"`{v} <{link}>`__" if has and v not in ("", "0") else (v or "-")
         if r["Status"] == "ok":
-            cells = (r["In_comparison"], r["Samples"], f"{r['DEGs']} ({r['Up']} / {r['Down']})", cnt(r["Lost"]), cnt(r["Gained"]),
+            degs = f"{r['DEGs']} ({r['Up']} / {r['Down']})"
+            if os.path.isfile(os.path.join(lo, r["Run"], f"{comp}_DE_table.tsv")):
+                degs = f"`{degs} <leave_out/{r['Run']}/{comp}_DE_table.tsv>`__"
+            samples = r["Samples"] + (f" (fixed BCV {r['Fixed_BCV']})" if r.get("Fixed_BCV") else "")
+            cells = (r["In_comparison"], samples, degs, cnt(r["Lost"]), cnt(r["Gained"]),
                      r["Sign_flips"], r["r_logFC_all"] or "-", r["r_logFC_main_DEGs"] or "-")
         else:
             cells = (r["In_comparison"], r["Samples"], r["Status"], "-", "-", "-", "-", "-")
@@ -1137,7 +1158,7 @@ List of comparisons:
 
 .. include_matching_files:: list_comp.txt ../$final_dir_name/DGE/
 $(if [ -f "$path/$final_dir_name/DGE/de_methods.txt" ]; then echo "
-Test, gene filter and samples per condition of each comparison:
+Test, gene filter and samples per condition of each comparison. BCV is edgeR's biological coefficient of variation: the common value estimated from the replicates in the model (with DESeq2, limma or the Wilcoxon test, still edgeR's estimate from the same counts), or the fixed value given with -bcv/-fixed_bcv when a condition has a single sample:
 
 .. literalinclude:: ../$final_dir_name/DGE/de_methods.txt
 "; fi)
