@@ -88,7 +88,8 @@ DPKGCFG
     mv /root/edirect /bin_external/edirect
     
     # Fastp
-    curl -fsSL --retry 10 https://opengene.org/fastp/fastp.1.4.0 -o fastp
+    curl -fsSL --retry 10 https://opengene.org/fastp/fastp.1.4.0 -o fastp || curl -fsSLk --retry 10 https://opengene.org/fastp/fastp.1.4.0 -o fastp
+    echo "19e19a01f763c6267e30c4f49ee276f3520f7e86f21427d1b74666e239135b12  fastp" | sha256sum -c -
     chmod a+x ./fastp
     mv ./fastp /bin_external/
     
