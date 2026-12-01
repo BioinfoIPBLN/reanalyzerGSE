@@ -88,10 +88,20 @@ DPKGCFG
     mv /root/edirect /bin_external/edirect
     
     # Fastp
-    curl -fsSL --retry 10 https://opengene.org/fastp/fastp.1.4.0 -o fastp || curl -fsSLk --retry 10 https://opengene.org/fastp/fastp.1.4.0 -o fastp
-    echo "19e19a01f763c6267e30c4f49ee276f3520f7e86f21427d1b74666e239135b12  fastp" | sha256sum -c -
-    chmod a+x ./fastp
-    mv ./fastp /bin_external/
+    curl -fsSL --retry 10 https://codeload.github.com/google/highway/tar.gz/ac0d5d297b13ab1b89f48484fc7911082d76a93f -o highway.tar.gz
+    mkdir -p highway
+    tar xzf highway.tar.gz -C highway --strip-components=1
+    cmake -S highway -B highway/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PWD/highway/install -DCMAKE_INSTALL_LIBDIR=lib \
+      -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DHWY_ENABLE_TESTS=OFF -DHWY_ENABLE_EXAMPLES=OFF -DHWY_ENABLE_CONTRIB=OFF
+    cmake --build highway/build -j 4
+    cmake --install highway/build
+    curl -fsSL --retry 10 https://codeload.github.com/OpenGene/fastp/tar.gz/ee125a52fddae9d8189e13cd8a33ad04988a1351 -o fastp.tar.gz
+    mkdir -p fastp
+    tar xzf fastp.tar.gz -C fastp --strip-components=1
+    make -s -j 4 -C fastp INCLUDE_DIRS=$PWD/highway/install/include LIBRARY_DIRS=$PWD/highway/install/lib
+    mv fastp/fastp /bin_external/
+    /bin_external/fastp --version
+    rm -rf highway highway.tar.gz fastp fastp.tar.gz
     
     # Taxonkit
     curl -fsSL --retry 10 https://github.com/shenwei356/taxonkit/releases/download/v0.20.0/taxonkit_linux_amd64.tar.gz -o taxonkit.tar.gz
