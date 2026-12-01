@@ -242,8 +242,8 @@ REDACT = "[redacted]"
 
 def secret_values(endpoint=None, api_key=None):
     """Literal strings to scrub, longest-first (so a longer secret is replaced
-    before any substring of it). Endpoint + its bare host:port + API key; never
-    the model. 'dummy' is the neutral api-key placeholder, not a secret."""
+    before any substring of it). Endpoint + its bare host:port + its host + API
+    key; never the model. 'dummy' is the neutral api-key placeholder, not a secret."""
     vals = set()
     for v in (endpoint, api_key):
         if v and v != "dummy" and len(v) >= 4:
@@ -252,6 +252,10 @@ def secret_values(endpoint=None, api_key=None):
         m = re.match(r"^\w+://([^/]+)", endpoint)   # bare host:port, in case only that leaks
         if m:
             vals.add(m.group(1))
+            host = m.group(1).rsplit("@", 1)[-1]
+            host = host[1:].split("]", 1)[0] if host.startswith("[") else host.rsplit(":", 1)[0]
+            if len(host) >= 8 or (len(host) >= 4 and not host.isalnum()):
+                vals.add(host)
     for v in list(vals):
         for enc in (urllib.parse.quote(v, safe=""), urllib.parse.quote_plus(v)):
             if enc != v and len(enc) >= 4:
@@ -296,7 +300,7 @@ def scrub_file(path, secrets):
     return n
 
 def redact_outputs(out_dir, endpoint=None, api_key=None):
-    """Scrub the endpoint (its bare host:port too) and the API key from every
+    """Scrub the endpoint (its bare host:port and host too) and the API key from every
     text artifact MultiQC produced (the report HTML and everything under
     multiqc_data/). The model name is intentionally left in place."""
     secrets = secret_values(endpoint=endpoint, api_key=api_key)
