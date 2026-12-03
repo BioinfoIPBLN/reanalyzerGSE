@@ -205,7 +205,7 @@ cat(paste0("Genes with a name: ", sum(rowdata$gene_name != rowdata$gene_id), "; 
            paste(vapply(c("go_bp", "go_mf", "go_cc"), function(x) if (x %in% colnames(rowdata)) sum(!is.na(rowdata[[x]])) else 0L, integer(1)), collapse = "/"), "\n"))
 
 ### Differential expression and the clusterProfiler objects of each comparison
-recase <- function(x, ids) {
+recase <- function(x, ids, id_to_name) {
   if (inherits(x, c("enrichResult", "gseaResult"))) {
     up <- setNames(ids, toupper(ids))
     fix <- function(v) {
@@ -216,7 +216,13 @@ recase <- function(x, ids) {
     gsea <- inherits(x, "gseaResult")
     col <- if (gsea) "core_enrichment" else "geneID"
     if (col %in% colnames(x@result)) {
-      x@result[[col]] <- vapply(strsplit(as.character(x@result[[col]]), "/", fixed = TRUE), function(g) paste(fix(g), collapse = "/"), character(1))
+      term_ids <- lapply(strsplit(as.character(x@result[[col]]), "/", fixed = TRUE), fix)
+      x@result[[col]] <- vapply(term_ids, paste, character(1), collapse = "/")
+      x@result$geneName <- vapply(term_ids, function(g) {
+        nm <- unname(id_to_name[g])
+        nm[is.na(nm)] <- g[is.na(nm)]
+        paste(nm, collapse = "/")
+      }, character(1))
     }
     if (gsea) {
       kept <- intersect(names(x@geneSets), x@result$ID)
@@ -225,9 +231,10 @@ recase <- function(x, ids) {
     }
     return(x)
   }
-  if (is.list(x)) return(lapply(x, recase, ids = ids))
+  if (is.list(x)) return(lapply(x, recase, ids = ids, id_to_name = id_to_name))
   x
 }
+id_to_name <- setNames(rowdata$gene_name, rownames(rowdata))
 
 dge_files <- list.files(dge_dir, pattern = "^DGE_analysis_comp[0-9]+\\.txt$")
 dge_files <- dge_files[order(as.integer(gsub("\\D", "", dge_files)))]
@@ -253,7 +260,7 @@ for (f in dge_files) {
   design_of[contrast] <- k
   obj <- file.path(dge_dir, "clusterProfiler_objects", sub("\\.txt$", ".qs2", f))
   if (file.exists(obj)) {
-    pw <- tryCatch(recase(qs2::qs_read(obj), genes), error = function(e) {
+    pw <- tryCatch(recase(qs2::qs_read(obj), genes, id_to_name), error = function(e) {
       cat(paste0("WARNING: ", obj, " could not be read (", conditionMessage(e), "), so ", contrast, " has no pathway results\n"))
       NULL
     })
