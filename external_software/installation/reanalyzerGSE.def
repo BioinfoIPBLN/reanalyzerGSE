@@ -3,7 +3,7 @@ From: ubuntu:24.04
 
 %arguments
     REANALYZERGSE_REF=main
-    EXPLOREDE_REF=564572b4d1f1136491b031d70ba50713847e24b8
+    EXPLOREDE_REF=main
     ORGDBS=org.Hs.eg.db,org.Mm.eg.db,org.Rn.eg.db,org.Dr.eg.db,org.Dm.eg.db,org.Ce.eg.db,org.Sc.sgd.db,org.At.tair.db,org.Gg.eg.db,org.Ss.eg.db,org.Bt.eg.db,org.Cf.eg.db,org.Mmu.eg.db,org.Pt.eg.db,org.Xl.eg.db,org.EcK12.eg.db,org.Ag.eg.db,org.Pf.plasmo.db
 
 %post
@@ -279,7 +279,15 @@ EOF
     apt-get install -qy --no-install-recommends \
       r-base-core=4.6.2-1.2404.0 r-base-dev=4.6.2-1.2404.0 r-base=4.6.2-1.2404.0 \
       r-recommended=4.6.2-1.2404.0 pandoc
-    
+
+    explorede_ref="{{ EXPLOREDE_REF }}"
+    if printf '%s' "$explorede_ref" | grep -Eqx '[0-9a-f]{40}'; then
+      explorede_commit=$explorede_ref
+    else
+      explorede_commit=$(git ls-remote https://github.com/fgcz/exploreDE | awk -v r="$explorede_ref" '$2 == "refs/tags/" r "^{}" {p = $1} $2 == "refs/tags/" r {t = $1} $2 == "refs/heads/" r {h = $1} END {print (p ? p : (t ? t : h))}')
+    fi
+    [ -n "$explorede_commit" ] || { echo "Could not resolve the exploreDE ref '$explorede_ref' (a tag, a branch or a full commit)" >&2; exit 1; }
+
     cat <<EOF > $APPTAINER_TMPDIR/install_r.R
 options(repos = c(CRAN = "https://packagemanager.posit.co/cran/2026-09-25"))
 install.packages("pak", quiet = T)
@@ -642,11 +650,11 @@ pak::pkg_install(c("github::drostlab/metablastr", "github::drostlab/orthologr"),
 cat("\n\n\n\n\nBLOCK 5 R packages installed!\n\n\n\n\n")
 
 # exploreDE: the Shiny app that opens the .h5ad files written with '-eDe yes'
-pak::pkg_install(c("anndataR", "colourpicker", "fresh", "GGally", "ggbeeswarm", "ggprism", "ggtext", "glmpca", "gridtext",
+pak::pkg_install(c("anndataR", "colourpicker", "fresh", "GGally", "ggbeeswarm", "ggprism", "ggtext", "ggvenn", "glmpca", "gridtext",
                    "kableExtra", "officer", "scuttle", "shinycssloaders", "shinydashboard", "shinylogs", "sortable", "vegan", "waiter"), ask = FALSE)
 local({
   tgz <- tempfile(fileext = ".tar.gz")
-  download.file("https://codeload.github.com/fgcz/exploreDE/tar.gz/{{ EXPLOREDE_REF }}", tgz, method = "libcurl", quiet = TRUE)
+  download.file("https://codeload.github.com/fgcz/exploreDE/tar.gz/$explorede_commit", tgz, method = "libcurl", quiet = TRUE)
   exdir <- tempfile(); dir.create(exdir); untar(tgz, exdir = exdir)
   pkgdir <- list.dirs(exdir, recursive = FALSE)[1]
   d <- read.dcf(file.path(pkgdir, "DESCRIPTION"))
@@ -676,6 +684,10 @@ pak_cleanup(force = TRUE)
 EOF
 
     Rscript $APPTAINER_TMPDIR/install_r.R
+    explorede_dir=$(Rscript -e 'cat(system.file(package = "exploreDE"))')
+    [ -n "$explorede_dir" ] || { echo "exploreDE is not installed" >&2; exit 1; }
+    echo "$explorede_commit" > "$explorede_dir/COMMIT"
+    echo "$explorede_ref" > "$explorede_dir/BUILD_REF"
 
     # --------------------------------------------------------------------------
     # 5. Perl
