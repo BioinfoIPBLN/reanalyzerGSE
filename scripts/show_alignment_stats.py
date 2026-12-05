@@ -7,6 +7,8 @@ Parses aligner logs and displays:
   - Uniquely Mapped Reads & Percentage
   - Multi-Mapped Reads & Percentage
   - Overall Alignment Rate (with ANSI color coding)
+  - Reads in the BAM file as a percentage of the reads in the FASTQ file, checked against
+    what is expected (100% when the BAM keeps the unaligned reads, the alignment rate when not)
 """
 
 import argparse
@@ -15,6 +17,9 @@ import json
 import os
 import re
 import sys
+import zipfile
+
+BAM_TOLERANCE_PCT = 1.0
 
 
 def format_number(num):
@@ -25,6 +30,76 @@ def format_number(num):
         return f"{num / 1e3:.1f} K"
     else:
         return f"{int(num)}"
+
+
+def flagstat_reads(path):
+    """Reads in a BAM from its samtools flagstat (primary records, halved for paired-end data),
+    and whether the BAM keeps unaligned reads. None when the file cannot be read."""
+    counts = {}
+    try:
+        with open(path, "r", errors="ignore") as f:
+            for line in f:
+                m = re.match(r"\s*(\d+) \+ (\d+) (.+?)\s*(?:\(.*)?$", line)
+                if m:
+                    counts.setdefault(m.group(3).strip(), int(m.group(1)) + int(m.group(2)))
+    except OSError:
+        return None
+    total = counts.get("in total")
+    if total is None:
+        return None
+    primary = counts.get("primary", total - counts.get("secondary", 0) - counts.get("supplementary", 0))
+    if counts.get("paired in sequencing", 0) > 0:
+        primary = primary // 2
+    return primary, total - counts.get("mapped", total) > 0
+
+
+def fastqc_reads(path):
+    """Total Sequences of a FastQC zip, or None when it cannot be read."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            name = next(n for n in z.namelist() if n.endswith("/fastqc_data.txt"))
+            for line in z.read(name).decode("utf-8", errors="ignore").splitlines():
+                if line.startswith("Total Sequences\t"):
+                    return int(line.split("\t")[1])
+    except (OSError, zipfile.BadZipFile, StopIteration, ValueError, IndexError):
+        return None
+    return None
+
+
+def add_bam_check(s, tag):
+    """Compare the reads in the sample's BAM with the reads in its R1 FASTQ (counted by FastQC)."""
+    s.update(fastq=None, bam=None, bam_fastq_pct=None, bam_expected_pct=None, bam_check="")
+    res_dir = s.get("res_dir")
+    if not res_dir:
+        return
+    fqc_dir = os.path.join(os.path.dirname(res_dir), "Pre_fastqc_results")
+    if not os.path.isdir(os.path.join(fqc_dir, "_skip_")):
+        for suffix in ("_1_fastqc.zip", "_R1_fastqc.zip"):
+            path = os.path.join(fqc_dir, s["sample"] + suffix)
+            if os.path.isfile(path):
+                s["fastq"] = fastqc_reads(path)
+                break
+    bam = None
+    for path in (os.path.join(res_dir, "samtools_results", f"{s['sample']}_{tag}.bam_flagstat.txt"),
+                 os.path.join(res_dir, f"{s['sample']}_{tag}.bam.flagstat")):
+        if os.path.isfile(path):
+            bam = flagstat_reads(path)
+            break
+    if bam is None:
+        return
+    s["bam"], keeps_unaligned = bam
+    if not s["fastq"]:
+        return
+    s["bam_fastq_pct"] = s["bam"] * 100.0 / s["fastq"]
+    if keeps_unaligned:
+        s["bam_expected_pct"] = 100.0
+    elif tag == "STAR" and s["total"] > 0:
+        s["bam_expected_pct"] = (s["unique"] + s["multi"]) * 100.0 / s["total"]
+    else:
+        s["bam_check"] = "not checked"
+        return
+    diff = s["bam_fastq_pct"] - s["bam_expected_pct"]
+    s["bam_check"] = "ok" if abs(diff) <= BAM_TOLERANCE_PCT else ("fewer reads than expected" if diff < 0 else "more reads than expected")
 
 
 def parse_alignment_stats(analysis_dir, aligner=""):
@@ -114,6 +189,7 @@ def parse_alignment_stats(analysis_dir, aligner=""):
                 "multi": multi_reads,
                 "multi_pct": multi_pct,
                 "overall_pct": overall_rate,
+                "res_dir": os.path.dirname(log_path),
             }
 
     elif star_logs and (not aligner or aligner.lower() == "star"):
@@ -160,6 +236,7 @@ def parse_alignment_stats(analysis_dir, aligner=""):
                 "multi": multi_reads,
                 "multi_pct": multi_pct,
                 "overall_pct": overall_rate,
+                "res_dir": os.path.dirname(log_path),
             }
 
     elif kallisto_logs and (not aligner or aligner.lower() == "kallisto"):
@@ -216,9 +293,17 @@ def parse_alignment_stats(analysis_dir, aligner=""):
                 "multi": 0,
                 "multi_pct": 0.0,
                 "overall_pct": aligned_pct,
+                "res_dir": os.path.dirname(log_path),
             }
 
-    return detected_aligner, list(sample_stats.values())
+    stats = list(sample_stats.values())
+    tag = {"HISAT2": "hisat2", "STAR": "STAR", "bowtie1": "bowtie1"}.get(detected_aligner)
+    for s in stats:
+        if tag:
+            add_bam_check(s, tag)
+        else:
+            s.update(fastq=None, bam=None, bam_fastq_pct=None, bam_expected_pct=None, bam_check="")
+    return detected_aligner, stats
 
 
 def colorize(text, ansi_code, use_color=True):
@@ -242,12 +327,15 @@ def display_and_save_stats(analysis_dir, aligner="", save_path=None, force_no_co
     # Sort samples alphabetically
     stats = sorted(stats, key=lambda x: x["sample"])
 
+    show_bam = any(s["bam_fastq_pct"] is not None for s in stats)
+    width = 92 if show_bam else 80
+
     # Header
-    print("\n" + "=" * 80)
+    print("\n" + "=" * width)
     print(f"  ALIGNMENT SUMMARY TABLE ({detected_aligner})")
-    print("=" * 80)
-    print(f"{'Sample':<25} {'Total Reads':<14} {'Uniquely Mapped':<20} {'Multi-Mapped':<18} {'Overall Rate':<12}")
-    print("-" * 80)
+    print("=" * width)
+    print(f"{'Sample':<25} {'Total Reads':<14} {'Uniquely Mapped':<20} {'Multi-Mapped':<18} {'Overall Rate':<12}" + (" BAM/FASTQ" if show_bam else ""))
+    print("-" * width)
 
     total_input = 0
     total_uniq = 0
@@ -270,12 +358,18 @@ def display_and_save_stats(analysis_dir, aligner="", save_path=None, force_no_co
         else:
             rate_fmt = colorize(rate_clean, "1;31", use_color)
 
-        print(f"{s_name:<25} {tot_str:<14} {uniq_str:<20} {multi_str:<18} {rate_fmt}")
+        bam_str = ""
+        if show_bam:
+            bam_str = "      -" if s["bam_fastq_pct"] is None else f"{s['bam_fastq_pct']:6.2f}%"
+            if s["bam_check"] not in ("", "ok", "not checked"):
+                bam_str = colorize(bam_str + " !", "1;31", use_color)
+            bam_str = "     " + bam_str
+        print(f"{s_name:<25} {tot_str:<14} {uniq_str:<20} {multi_str:<18} {rate_fmt}{bam_str}")
         total_input += s["total"]
         total_uniq += s["unique"]
         total_multi += s["multi"]
 
-    print("-" * 80)
+    print("-" * width)
     avg_rate = ((total_uniq + total_multi) / total_input * 100) if total_input > 0 else 0.0
     tot_in_str = format_number(total_input)
     tot_un_str = f"{format_number(total_uniq)} ({total_uniq / total_input * 100:.1f}%)" if total_input > 0 else "0"
@@ -283,15 +377,33 @@ def display_and_save_stats(analysis_dir, aligner="", save_path=None, force_no_co
     avg_clean = f"{avg_rate:6.2f}%"
     avg_col = colorize(avg_clean, "1;32" if avg_rate >= 70 else "1;33" if avg_rate >= 40 else "1;31", use_color)
     print(f"{'TOTAL / MEAN':<25} {tot_in_str:<14} {tot_un_str:<20} {tot_mu_str:<18} {avg_col}")
-    print("=" * 80 + "\n")
+    print("=" * width + "\n")
+
+    off = [s for s in stats if s["bam_check"] not in ("", "ok", "not checked")]
+    if off:
+        print(colorize("WARNING:", "1;33", use_color) + f" the BAM files of {len(off)} sample(s) hold a different number of reads than expected "
+              f"from their FASTQ files (more than {BAM_TOLERANCE_PCT:g}% off): "
+              + ", ".join(f"{s['sample']} ({s['bam_fastq_pct']:.2f}%, expected {s['bam_expected_pct']:.2f}%)" for s in off)
+              + ". Check that FastQC and the aligner read the same files and that the alignment finished.\n")
+    elif show_bam and all(s["bam_expected_pct"] is not None and s["bam_expected_pct"] < 100 for s in stats if s["bam_fastq_pct"] is not None):
+        print("BAM/FASTQ: the BAM files hold the aligned reads only, so the percentage is the share of reads aligned.\n")
 
     if save_path:
         os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
         with open(save_path, "w", encoding="utf-8") as f:
-            f.write("Sample\tTotal_Reads\tUniquely_Mapped_Reads\tUniquely_Mapped_Pct\tMulti_Mapped_Reads\tMulti_Mapped_Pct\tOverall_Rate_Pct\n")
+            def opt(v, fmt="{}"):
+                return "" if v is None else fmt.format(v)
+
+            f.write("Sample\tTotal_Reads\tUniquely_Mapped_Reads\tUniquely_Mapped_Pct\tMulti_Mapped_Reads\tMulti_Mapped_Pct\tOverall_Rate_Pct"
+                    "\tFASTQ_Reads\tBAM_Reads\tBAM_FASTQ_Pct\tBAM_Expected_Pct\tBAM_Check\n")
             for s in stats:
-                f.write(f"{s['sample']}\t{s['total']}\t{s['unique']}\t{s['unique_pct']:.2f}\t{s['multi']}\t{s['multi_pct']:.2f}\t{s['overall_pct']:.2f}\n")
-            f.write(f"TOTAL_MEAN\t{total_input}\t{total_uniq}\t{(total_uniq/total_input*100) if total_input>0 else 0:.2f}\t{total_multi}\t{(total_multi/total_input*100) if total_input>0 else 0:.2f}\t{avg_rate:.2f}\n")
+                f.write(f"{s['sample']}\t{s['total']}\t{s['unique']}\t{s['unique_pct']:.2f}\t{s['multi']}\t{s['multi_pct']:.2f}\t{s['overall_pct']:.2f}"
+                        f"\t{opt(s['fastq'])}\t{opt(s['bam'])}\t{opt(s['bam_fastq_pct'], '{:.2f}')}\t{opt(s['bam_expected_pct'], '{:.2f}')}\t{s['bam_check']}\n")
+            tot_fastq = sum(s["fastq"] for s in stats) if all(s["fastq"] for s in stats) else None
+            tot_bam = sum(s["bam"] for s in stats) if all(s["bam"] is not None for s in stats) else None
+            tot_pct = tot_bam * 100.0 / tot_fastq if tot_fastq and tot_bam is not None else None
+            f.write(f"TOTAL_MEAN\t{total_input}\t{total_uniq}\t{(total_uniq/total_input*100) if total_input>0 else 0:.2f}\t{total_multi}\t{(total_multi/total_input*100) if total_input>0 else 0:.2f}\t{avg_rate:.2f}"
+                    f"\t{opt(tot_fastq)}\t{opt(tot_bam)}\t{opt(tot_pct, '{:.2f}')}\t\t\n")
 
 
 def main():

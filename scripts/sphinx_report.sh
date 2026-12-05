@@ -519,25 +519,45 @@ def rate(r):
         return -1.0
 
 
+def fval(r, key):
+    try:
+        return float(r.get(key) or "")
+    except ValueError:
+        return None
+
+
+has_bam = any(fval(r, "BAM_FASTQ_Pct") is not None for r in rows)
+checked = [fval(r, "BAM_Expected_Pct") for r in rows if fval(r, "BAM_Expected_Pct") is not None]
+aligned_only = bool(checked) and all(e < 100 for e in checked)
+off = [r for r in rows if r.get("BAM_Check", "") not in ("", "ok", "not checked")]
+
 who = f" by {aligner}" if aligner else ""
 print(f"Reads aligned{who} for each of the {len(rows)} sample(s). 'Uniquely mapped' and "
       f"'multi-mapped' are given both as counts and as a percentage of that sample's input reads; "
       f"the overall rate is the two added together. This is the same table printed to the terminal "
       f"at the end of the alignment step.")
+if has_bam:
+    expect = ("The BAM files hold the aligned reads only, so it should match the share of reads aligned."
+              if aligned_only else "It should be 100%, as the BAM files keep the unaligned reads too.")
+    print(f"\n'BAM/FASTQ' is the number of reads in the sample's BAM file as a percentage of the reads in "
+          f"its FASTQ file (R1 for paired-end data, as counted by FastQC). {expect}")
 
 print("\n.. list-table:: Alignment summary")
 print("   :header-rows: 1")
-print("   :widths: 24 14 20 20 12\n")
-hdr = ["Sample", "Input reads", "Uniquely mapped", "Multi-mapped", "Overall rate"]
+print("   :widths: " + ("22 13 19 19 12 12\n" if has_bam else "24 14 20 20 12\n"))
+hdr = ["Sample", "Input reads", "Uniquely mapped", "Multi-mapped", "Overall rate"] + (["BAM/FASTQ"] if has_bam else [])
 print("   * - " + hdr[0])
 for c in hdr[1:]:
     print("     - " + c)
 for r in sorted(rows, key=lambda x: x["Sample"]):
     print("   * - " + r["Sample"])
-    for c in (num(r["Total_Reads"]),
-              f'{num(r["Uniquely_Mapped_Reads"])} ({pct(r["Uniquely_Mapped_Pct"])})',
-              f'{num(r["Multi_Mapped_Reads"])} ({pct(r["Multi_Mapped_Pct"])})',
-              pct(r["Overall_Rate_Pct"])):
+    cells = [num(r["Total_Reads"]),
+             f'{num(r["Uniquely_Mapped_Reads"])} ({pct(r["Uniquely_Mapped_Pct"])})',
+             f'{num(r["Multi_Mapped_Reads"])} ({pct(r["Multi_Mapped_Pct"])})',
+             pct(r["Overall_Rate_Pct"])]
+    if has_bam:
+        cells.append(pct(r.get("BAM_FASTQ_Pct")) + (" (!)" if r in off else ""))
+    for c in cells:
         print("     - " + c)
 
 if total:
@@ -555,6 +575,12 @@ if low:
 elif mid:
     print(f'\n.. note::\n\n   Overall alignment rate between 40% and 70% in: {", ".join(sorted(mid))}. '
           f'Worth a look at the corresponding QC report.')
+if off:
+    print(f'\n.. warning::\n\n   The BAM files of these samples hold a different number of reads than expected from '
+          f'their FASTQ files (more than 1% off): '
+          + ", ".join(f'{r["Sample"]} ({pct(r["BAM_FASTQ_Pct"])}, expected {pct(r["BAM_Expected_Pct"])})' for r in sorted(off, key=lambda x: x["Sample"]))
+          + '. Reads were lost or added between the FASTQ files and the alignments: check that FastQC and '
+          f'the aligner read the same files and that the alignment finished.')
 
 print(f"\nFull table: :download:`alignment_summary.tsv <../reads_study_info/alignment_summary.tsv>`.")
 ALIGNPY

@@ -302,9 +302,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
 
   if(bam_files_present) {
    if(length(grep("_skip_",list.files(path=input_dir,full.names=T,recursive=T)))==0 & length(grep("_stats.txt",list.files(path=input_dir,full.names=T,recursive=T)))>0){
-    ### Figures with the number of reads
-    cat("\n[4b/12] BAM/FASTQ read count barplots\n")
-    open_section_pdf("04_alignment_categories")
+    cat("\n[4b/12] Read numbers per sample\n")
     reads <- c()
     files <- grep("_flagstat.txt", list.files(path = input_dir, full.names = TRUE, recursive = TRUE), value = TRUE)
     flag_n <- function(flines, label) {
@@ -325,62 +323,25 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     }
     bam_reads_2 <- data.frame(Samples=rgse_sample_id(basename(files)),reads=as.numeric(reads))
     # Keep only the samples present in the edgeR object (avoids stale/extra flagstat files), in the
-    # same order as its columns, so every table and barplot below lists the samples identically:
+    # same order as its columns, so every table below lists the samples identically:
     edger_samples <- sample_names_for_col
     bam_reads_2 <- bam_reads_2[match(edger_samples, bam_reads_2$Samples), , drop = FALSE]
     bam_reads_2 <- bam_reads_2[!is.na(bam_reads_2$Samples), , drop = FALSE]
-    # Match colors by normalized sample name
-    bam_reads_2$color <- col.group[match(bam_reads_2$Samples, names(col.group))]
-  
-    cat("\nOrdering and number of bam reads...\n"); print(bam_reads_2)  
-  
-    ## Barplot 1 no. of reads
-    bar_plot <- ggbarplot(
-      bam_reads_2, 
-      x = "Samples", 
-      y = "reads", 
-      fill = "color",
-      color = "color",
-      stat = "identity"
-    ) + theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1))
-    print(bar_plot + 
-     scale_y_continuous(expand = expansion(mult = c(0, 0.25))) + 
-     geom_text(aes(label = format(reads, big.mark = ",")), angle = 45, hjust = 0, nudge_y = max(bam_reads_2$reads) * 0.02, color = "black", size = 3) + labs(title="BAM reads R1") + guides(color = "none") + scale_fill_identity() + scale_color_identity() + theme(legend.position = "none"))
+    cat("\nOrdering and number of bam reads...\n"); print(bam_reads_2)
 
     reads <- c()
     files <- grep("_1_fastqc.zip",list.files(path=input_dir,full.names=T,recursive=T),val=T)
     for (f in files){reads <- c(reads,read.delim(unz(f, file.path(sub(".zip","",(basename(f))),"fastqc_data.txt")))[6,2])}
-    
-    ## Barplot 2 no. of reads
+
     fastq_reads_2 <- NULL # Not exists(): globalenvir.qs2 may carry a stale one from a previous run
-    if(length(files)!=0){ # Control that sometimes if these are repeated runs, fastqc is not going to be executed    
+    if(length(files)!=0){ # Control that sometimes if these are repeated runs, fastqc is not going to be executed
       fastq_reads_2 <- data.frame(Samples=rgse_sample_id(basename(files), mate_suffix = TRUE),reads=as.numeric(reads))
       # Keep only the samples present in the edgeR object, in its column order:
       fastq_reads_2 <- fastq_reads_2[match(edger_samples, fastq_reads_2$Samples), , drop = FALSE]
       fastq_reads_2 <- fastq_reads_2[!is.na(fastq_reads_2$Samples), , drop = FALSE]
-      fastq_reads_2$color <- col.group[match(fastq_reads_2$Samples, names(col.group))]
-          
       cat("\nOrdering and number of fastq reads...\n"); print(fastq_reads_2)
-      
-      bar_plot <- ggbarplot(
-        fastq_reads_2, 
-        x = "Samples", 
-        y = "reads", 
-        fill = "color",
-        color = "color",
-        stat = "identity"
-      ) + theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1))
-      # Paired by sample name, not by row position: the two tables are listed independently
-      perc <- round(bam_reads_2$reads[match(fastq_reads_2$Samples, bam_reads_2$Samples)] * 100 / fastq_reads_2$reads, 2)
-      print(bar_plot + 
-        geom_text(aes(label = paste0(format(reads, big.mark=","), "\n(bam/fastq: ", perc, " %)")), 
-                  angle = 45, hjust = 0, nudge_y = max(bam_reads_2$reads) * 0.02, color = "black", size = 3) +
-        scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +
-        labs(title = "FASTQ reads") + 
-        guides(color = "none") + 
-        theme(legend.position = "none")) + scale_color_identity() + scale_fill_identity()      
-    }    
-    
+    }
+
     # Write the read numbers if there's need of rerunning or subsampling. The library sizes are
     # looked up by sample name, as the read counts are listed from the QC files independently:
     if (!is.null(fastq_reads_2) && nrow(fastq_reads_2) > 0){
@@ -1111,7 +1072,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
    "01_density" = "Expression density: distribution of log-CPM values in each sample, for the raw counts and after removing lowly expressed genes; comparable samples give overlapping curves.",
    "02_boxplots" = "Expression boxplots: log-CPM distribution of each sample before and after normalisation, coloured by condition; after normalisation the medians should line up.",
    "03_library_size" = "Library size: number of counted reads per sample, coloured by condition.",
-   "04_alignment_categories" = if (qc_alignment_kind == "kallisto") "Pseudoalignment: reads per sample and the percentage pseudoaligned by kallisto." else "Reads and alignment: reads in the FASTQ and BAM files of each sample (with the BAM/FASTQ percentage) and the aligner's read categories (e.g. uniquely mapped, multi-mapped, unmapped) as counts and proportions; each part appears only when its statistics were available.",
+   "04_alignment_categories" = if (qc_alignment_kind == "kallisto") "Pseudoalignment: reads per sample and the percentage pseudoaligned by kallisto." else "Alignment: the aligner's read categories (e.g. uniquely mapped, multi-mapped, unmapped) as counts and proportions, when its statistics were available. The reads in the FASTQ and BAM files of each sample are compared in the alignment summary of the HTML report.",
    "05_correlation" = "Sample correlation: Spearman and Pearson correlation of the normalised expression between every pair of samples, as ordered colour matrices and with the coefficients printed.",
    "06_mds_pcoa" = "MDS (PCoA): distances between samples from the normalised expression, on linear and log2 scale, labelled by sample name and by file name; replicates of a condition should group together.",
    "07_pca" = "PCA: the samples on the first two principal components of the normalised log2-CPM, coloured by condition and labelled by sample name and by file name.",
