@@ -307,23 +307,21 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     open_section_pdf("04_alignment_categories")
     reads <- c()
     files <- grep("_flagstat.txt", list.files(path = input_dir, full.names = TRUE, recursive = TRUE), value = TRUE)
+    flag_n <- function(flines, label) {
+      hit <- grep(paste0("^[ \t]*[0-9]+ \\+ [0-9]+ ", label), flines, value = TRUE)[1]
+      if (is.na(hit)) return(NA_real_)
+      sum(as.numeric(strsplit(sub("^[ \t]*([0-9]+) \\+ ([0-9]+).*", "\\1 \\2", hit), " ")[[1]]))
+    }
     for (f in files) {
       flines <- readLines(f, warn = FALSE)
-      tot_line <- flines[grep("in total|total \\(QC-passed", flines)[1]]
-      if (is.na(tot_line) || length(tot_line) == 0) tot_line <- flines[1]
-      tot_val <- as.numeric(sub("^[ \t]*([0-9]+).*", "\\1", tot_line))
-      
-      # For paired-end data, flagstat reports individual read records (R1 + R2),
-      # so divide by 2 to get pair/fragment count to match R1 FASTQ counts.
-      paired_line <- flines[grep("paired in sequencing", flines)[1]]
-      paired_val <- if (!is.na(paired_line)) as.numeric(sub("^[ \t]*([0-9]+).*", "\\1", paired_line)) else 0
-      
-      if (!is.na(paired_val) && paired_val > 0) {
-        val <- tot_val / 2
-      } else {
-        val <- tot_val
+      primary <- flag_n(flines, "primary[ \t]*$")
+      if (is.na(primary)) {
+        tot_val <- flag_n(flines, "in total")
+        if (is.na(tot_val)) tot_val <- as.numeric(sub("^[ \t]*([0-9]+).*", "\\1", flines[1]))
+        primary <- tot_val - sum(flag_n(flines, "secondary[ \t]*$"), flag_n(flines, "supplementary[ \t]*$"), na.rm = TRUE)
       }
-      reads <- c(reads, val)
+      paired_val <- flag_n(flines, "paired in sequencing")
+      reads <- c(reads, if (!is.na(paired_val) && paired_val > 0) primary / 2 else primary)
     }
     bam_reads_2 <- data.frame(Samples=rgse_sample_id(basename(files)),reads=as.numeric(reads))
     # Keep only the samples present in the edgeR object (avoids stale/extra flagstat files), in the
