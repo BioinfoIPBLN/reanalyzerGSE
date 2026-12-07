@@ -2987,6 +2987,41 @@ PYEOF
 			fi
 		fi
 
+		el_dir=$output_folder/$name/final_results_reanalysis$index/expression_level_enrichment
+		rm -rf "${el_dir:?}"
+		if [ "$expression_level_enrichment" == "auto" ] && [ "$deg_count" -gt 0 ]; then
+			echo -e "\nSTEP 6f: skipped, the comparisons have $deg_count DEG(s) at FDR < 0.05 and expression_level_enrichment is 'auto'\n"
+		elif [ "$expression_level_enrichment" != "no" ] && [ "$small_rna" == "yes" ]; then
+			echo -e "\nSTEP 6f: skipped, the enrichment by expression level is not available in small RNA mode\n"
+		elif [ "$expression_level_enrichment" != "no" ]; then
+			echo -e "\nSTEP 6f: Functional enrichment of the genes grouped by expression level in each condition...\nCurrent date/time: $(date)\n"
+			_log_step "Step_6f_Expression_level" "start"
+			mkdir -p "$el_dir"
+			el_go=""; el_kegg=""
+			if [ "$(organism_annotation_status "$organism")" != "ok" ]; then
+				el_annot="${non_reference_funct_enrichm:-${array[index]}}"
+				el_go=$output_folder/$name/final_results_reanalysis$index/DGE/$(basename "$el_annot").automatically_extracted_GO_terms.txt
+				el_kegg=$output_folder/$name/final_results_reanalysis$index/DGE/$(basename "$el_annot").automatically_extracted_KEGG_terms.txt
+				[ -s "$el_go" ] || el_go=""
+				[ -s "$el_kegg" ] || el_kegg=""
+				[ -z "$el_go$el_kegg" ] && echo "No GO or KEGG terms were extracted from the annotation of $organism, so only an annotation package could be used (see -non_reference_funct_enrichm)"
+			fi
+			ANNOTATION_FILE="${array[index]}" R_expression_level_enrichment.R "$output_folder/$name/final_results_reanalysis$index" "$output_folder/$name/reads_study_info/samples_info.txt" \
+				"$organism" "$el_dir" "$clusterProfiler_universe" "$clusterProfiler_method" "$clusterProfiler_minGSSize" "$clusterProfiler_maxGSSize" \
+				"$el_go" "$el_kegg" "$cores" "$expression_level_enrichment" &> "$el_dir/expression_level_enrichment.log"
+			el_status=$(sed -n 's/^status=//p' "$el_dir/expression_level_info.txt" 2>/dev/null)
+			if [ "$el_status" == "done" ]; then
+				echo "Done: $(awk -F'\t' 'NR > 1 { n += $7 } END { print n + 0 }' "$el_dir/expression_level_summary.tsv") significant term(s) over $(cut -f1,2 "$el_dir/expression_level_summary.tsv" | tail -n +2 | sort -u | wc -l) gene set(s), see $el_dir"
+			elif [ "$el_status" == "skipped" ]; then
+				echo "Skipped: $(sed -n 's/^message=//p' "$el_dir/expression_level_info.txt")"
+			else
+				echo -e "\033[1;33mWARNING:\033[0m the enrichment by expression level failed, see $el_dir/expression_level_enrichment.log"
+				grep -hE "Execution halted|Error in |Error: |no package called" "$el_dir/expression_level_enrichment.log" 2>/dev/null | head -4 | sed 's/^/      /'
+			fi
+			_log_step "Step_6f_Expression_level" "end"
+			echo -e "\nSTEP 6f: DONE\nCurrent date/time: $(date)\n"
+		fi
+
 		# Render functional enrichment HTML report (self-contained), only if results exist
 		if [[ "$functional_enrichment_analyses" != "no" ]] && [[ "$enrichment_results_found" == "yes" ]] && [ -d "$output_folder/$name/final_results_reanalysis$index/DGE" ]; then
 			for report_mode in minimal full; do

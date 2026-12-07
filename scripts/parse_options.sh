@@ -131,6 +131,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -mGS | -clusterProfiler_minGSSize # minGSSize parameter to use in clusterProfiler iterations (a number, '10' by default)
 	        -MGS | -clusterProfiler_maxGSSize # maxGSSize parameter to use in clusterProfiler iterations (a number, '500' by default)
 	        -cPg | -clusterProfiler_gsea # Whether to run the clusterProfiler GSEA of GO, KEGG and Reactome on every gene tested, ranked by log2FC, in every run ('yes' by default, or 'no'). It does not depend on the number of DEGs. The slower WikiPathways, KEGG module and disease (DO, NCG, DisGeNET) analyses, the DOSE permutation GSEA and the extra GSEA plots stay behind -cPf
+	        -Ele | -expression_level_enrichment # Functional enrichment of the genes grouped by their expression level in each condition: 'no' (by default), 'yes', or 'auto' (only when no comparison has DEGs at FDR < 0.05). Meant for runs without DEGs, to interpret the transcriptional profile of each condition. The genes that passed the expression filter are split into fifths by their mean log2(TPM + 1) over the samples of each condition, and the Very_High, High, Low and Very_Low fifths are tested, plus, with two or more conditions, the genes of each of those fifths that are at least two fifths away in every other condition (e.g. Very_High in one condition and Medium or lower in all the others). Over-representation of GO, KEGG and Reactome for the organisms with an annotation package, or of the GO and KEGG terms of the annotation (see -non_reference_funct_enrichm) for the others, against the filtered genes (or all the annotated genes with -cPu all), with -cPm, -mGS and -MGS. Sets of fewer than 10 genes are not tested, and a term is significant with an adjusted p-value below 0.05 and 3 or more genes of the set. The sets come from no statistical test between conditions, so the results are descriptive. Results in final_results_reanalysis*/expression_level_enrichment/ and in the HTML report
 	        -rA | -report_images # Where the plot previews of the functional enrichment report are kept: 'folder' (by default, PNG files in DGE/functional_enrichment_report_images next to the report, so the HTML stays light and loads fast; keep the folder with the report) or 'embedded' (one self-contained HTML, which can reach 100 MB with many comparisons)
 	        -Pm | -panther_method # Method for adjusting p.value in panther analyses via rbioapi (one of 'NONE','BONFERRONI', or 'FDR', by default)
 	        -rev | -revigo_threshold_similarity # Similarity threshold for Revigo summaries of GO terms (0-1, suggested values are 0.9, 0.7, 0.5, 0.4 for large, medium, small, and tiny levels of similarity, respectively, being default 0.7
@@ -238,6 +239,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 		-Dcon | -design_contrasts) design_contrasts=${arguments[index]} ;;
 		-cPg | -clusterProfiler_gsea) clusterProfiler_gsea=${arguments[index]} ;;
 		-rA | -report_images) report_images=${arguments[index]} ;;
+		-Ele | -expression_level_enrichment) expression_level_enrichment=${arguments[index]} ;;
 		-Dm | -debug_module) debug_module=${arguments[index]} ;;
 		-Es | -end_step) end_step=${arguments[index]} ;;
 		-Dec | -differential_expr_comparisons) differential_expr_comparisons=${arguments[index]} ;;
@@ -788,6 +790,13 @@ fi
 case "$report_images" in
 	folder|embedded) : ;;
 	*) echo "Error: -rA/-report_images must be 'folder' or 'embedded'. You provided: $report_images"; exit 1 ;;
+esac
+if [ -z "$expression_level_enrichment" ]; then
+	expression_level_enrichment="no"
+fi
+case "$expression_level_enrichment" in
+	yes|no|auto) : ;;
+	*) echo "Error: -Ele/-expression_level_enrichment must be 'yes', 'no' or 'auto'. You provided: $expression_level_enrichment"; exit 1 ;;
 esac
 if [ -z "$design_formula" ]; then
 	design_formula=""

@@ -981,6 +981,108 @@ LOOPY
 )
 
 
+######### Enrichment by expression level section (R_expression_level_enrichment.R wrote
+######### expression_level_enrichment/ when -expression_level_enrichment ran). Stays empty otherwise.
+exprlevel_section_rst=$(python3 - "$path/$final_dir_name/expression_level_enrichment" "$final_dir_name" <<'ELPY'
+import csv, os, re, sys
+
+d, final_dir = sys.argv[1], sys.argv[2]
+info_file = os.path.join(d, "expression_level_info.txt")
+if not os.path.isfile(info_file):
+    sys.exit(0)
+info = dict(l.rstrip("\n").split("=", 1) for l in open(info_file, encoding="utf-8", errors="replace") if "=" in l)
+
+
+def esc(s):
+    s = str(s).replace("\\", "\\\\")
+    for c in "*`|":
+        s = s.replace(c, "\\" + c)
+    return re.sub(r"_(?=\s|$|[,.;:)\]])", r"\\_", s)
+
+
+print("\n\nFunctional enrichment by expression level\n" + "-" * 84)
+why = " It ran because no comparison has DEGs at FDR < 0.05 (expression_level_enrichment: auto)." if info.get("trigger") == "auto" else ""
+if info.get("status") != "done":
+    print("\nThe enrichment of the genes grouped by expression level was requested but not run: "
+          + esc(info.get("message", "see expression_level_enrichment/expression_level_enrichment.log.")) + why)
+    print("\n.. index:: Expression level enrichment")
+    sys.exit(0)
+
+conds = [c for c in info.get("conditions", "").split(",") if c]
+dbs = [x for x in info.get("databases", "").split(",") if x]
+db_label = {"GO_BP": "GO BP", "GO_MF": "GO MF", "GO_CC": "GO CC"}
+if info.get("universe") == "all":
+    bg = "every gene in the annotation (clusterProfiler_universe: all), so functions shared by most expressed genes can come up in every set"
+else:
+    bg = f"the {info.get('universe_genes', '?')} genes that passed the expression filter and are in the annotation"
+source = ("GO, KEGG and Reactome" if info.get("mode") == "orgdb"
+          else "the " + " and ".join(sorted({"GO" if x.startswith("GO_") else x for x in dbs})) + " terms of the annotation")
+print(f"Over-representation of {source} among the genes grouped by how highly they are expressed in each condition.{why} "
+      "The genes that passed the expression filter are split into fifths by their mean log2(TPM + 1) over the samples of each "
+      "condition: Very_High is the top fifth, then High, Medium (not tested), Low and Very_Low.")
+if len(conds) > 1:
+    print("A set ending in _only keeps the genes of that fifth that are at least two fifths away in every other condition "
+          "(e.g. Very_High here and Medium or lower in all the others); these are where the conditions differ.")
+print(f"\nThe background is {bg}. Sets of fewer than 10 genes are not tested, and a term counts as significant with an adjusted "
+      "p-value below 0.05 and 3 or more genes of the set. The sets come from no statistical test between conditions, so these "
+      "results describe the transcriptional profile of each condition, not differences shown to be significant.")
+
+summary = list(csv.DictReader(open(os.path.join(d, "expression_level_summary.tsv"), encoding="utf-8"), delimiter="\t"))
+sig = list(csv.DictReader(open(os.path.join(d, "expression_level_enrichment_significant.tsv"), encoding="utf-8"), delimiter="\t"))
+sets = list(dict.fromkeys(r["Set"] for r in summary))
+
+
+def p_adj(r):
+    try:
+        return float(r["p.adjust"])
+    except (KeyError, ValueError):
+        return 1.0
+
+
+for cond in conds:
+    rows = [r for r in summary if r["Condition"] == cond]
+    print("\n.. container:: rgse-fold rgse-fold-closed\n")
+    print(f"   **{esc(cond)}**: significant terms per set and database, and the three with the lowest adjusted p-value over all databases.\n")
+    print("   .. list-table::")
+    print("      :header-rows: 1\n")
+    print("      * - Set\n        - Genes")
+    for db in dbs:
+        print("        - " + db_label.get(db, db))
+    print("        - Top terms")
+    for s in sets:
+        sub = {r["Database"]: r for r in rows if r["Set"] == s}
+        if not sub:
+            continue
+        genes = next(iter(sub.values()))["Genes"]
+        tested = any(r["Status"] == "ok" for r in sub.values())
+        top = sorted((r for r in sig if r["Condition"] == cond and r["Set"] == s), key=p_adj)[:3]
+        top_txt = "; ".join(f"{esc(r['Description'])} ({db_label.get(r['Database'], r['Database'])}, {p_adj(r):.1e})" for r in top)
+        print("      * - " + esc(s))
+        print("        - " + genes)
+        for db in dbs:
+            print("        - " + (sub[db]["Terms_significant"] if db in sub and sub[db]["Status"] == "ok" else "\\-"))
+        print("        - " + (top_txt or ("none" if tested else "not tested")))
+
+figs = [s for s in sets if os.path.isfile(os.path.join(d, f"dotplot_{s}_GO_BP.png"))]
+if figs:
+    print("\n.. container:: rgse-fold rgse-fold-closed\n")
+    print("   **Dot plots of GO biological processes**: the 10 terms with the lowest adjusted p-value in each condition, with the conditions side by side.\n")
+    for s in figs:
+        print(f"   .. figure:: ../{final_dir}/expression_level_enrichment/dotplot_{s}_GO_BP.png\n      :width: 700px\n\n      {esc(s)}\n")
+
+links = [f"`{esc(s)} <expression_level_enrichment/dotplots_{s}.pdf>`__" for s in sets if os.path.isfile(os.path.join(d, f"dotplots_{s}.pdf"))]
+print("\nFull tables: `expression_level_sets.tsv <expression_level_enrichment/expression_level_sets.tsv>`__ (mean log2(TPM + 1), level and "
+      "_only flag of every gene in each condition), `expression_level_summary.tsv <expression_level_enrichment/expression_level_summary.tsv>`__, "
+      "`expression_level_enrichment_significant.tsv <expression_level_enrichment/expression_level_enrichment_significant.tsv>`__ (every significant term)."
+      + (" Dot plots of every database: " + ", ".join(links) + "." if links else "")
+      + " Every term tested is in the ``expression_level_enrichment/tables`` folder of the results.")
+if info.get("failed_sets", "0") not in ("", "0"):
+    print(f"\n.. warning::\n\n   {info['failed_sets']} gene set(s) failed; see expression_level_enrichment/expression_level_enrichment.log.")
+print("\n.. index:: Expression level enrichment")
+ELPY
+)
+
+
 ######### Venn diagrams section (R_process_reanalyzer_GSE.R tarred them into DGE/venn_diagrams.tar).
 ######### Images are shown only when there are few; the archive is always linked.
 venn_section_rst=""
@@ -1225,6 +1327,7 @@ $(if [ ! -f "$path/$final_dir_name/DGE/functional_enrichment_report.html" ] && [
 $(capping_notes_rst "$path/$final_dir_name/DGE/analysis_capping_notes.txt")
 
 .. index:: Funct_enrich
+$exprlevel_section_rst
 $lit_section_rst
 $enc_section_rst
 

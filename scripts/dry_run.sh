@@ -180,6 +180,7 @@ elif [ "$small_rna" == "yes" ]; then
 else
 	echo "  functional enrichment: ORA (GO, KEGG, Reactome), GSEA $clusterProfiler_gsea, extended analyses $clusterProfiler_full, autoGO/Panther for human and mouse; report images: $report_images"
 fi
+[ "$expression_level_enrichment" != "no" ] && [ "$small_rna" != "yes" ] && echo "  enrichment by expression level: $expression_level_enrichment$( [ "$expression_level_enrichment" == "auto" ] && echo " (only without DEGs)" )"
 echo "  network analyses: $network_analyses; time course: $time_course; splicing: ${splicing_option:-no}; exploreDE file: $exploreDE; novel miRNAs: $mirna_novel"
 echo "  resources: $cores cores, $number_parallel samples in parallel, $memory_max bytes of RAM, TMPDIR ${TMPDIR_arg:-inside the output folder}"
 [ "$debug_step" != "all" ] && echo "  resume from: $debug_step"

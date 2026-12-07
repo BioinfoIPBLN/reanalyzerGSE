@@ -66,6 +66,7 @@ full_differential_analyses: "yes"      # Full differential analyses ('yes' or 'n
 functional_enrichment_analyses: "yes"  # Functional enrichment ('yes' or 'no')
 clusterProfiler_full: "no"             # Additional clusterProfiler analyses ('yes' or 'no')
 clusterProfiler_gsea: "yes"            # clusterProfiler GSEA of GO, KEGG and Reactome on every gene tested, in every run ('yes' or 'no'); the slower WikiPathways, KEGG module and disease analyses stay under clusterProfiler_full
+expression_level_enrichment: "no"     # Enrichment of the genes grouped by expression level in each condition ('no', 'yes', or 'auto': only without DEGs)
 report_images: "folder"                # Plot previews of the functional enrichment report: 'folder' (PNG files in DGE/functional_enrichment_report_files, light HTML) or 'embedded' (one self-contained HTML, large)
 clusterProfiler_cores: 3               # Gene lists enriched concurrently per comparison (default 3). Bounded by KEGG request rate, not CPU
 batch: "no"                            # Batch effect correction ('yes' or 'no')
