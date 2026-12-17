@@ -59,7 +59,7 @@ DPKGCFG
     cd $TMPDIR && rm -rf *
 
     # sracha (Rust sra-tools; used by fastq-dl for the SRA provider)
-    curl -fsSL --retry 10 https://github.com/rnabioco/sracha-rs/releases/download/v0.10.1/sracha-0.10.1-x86_64-unknown-linux-musl-v2.tar.gz -o sracha.tar.gz
+    curl -fsSL --retry 10 https://github.com/rnabioco/sracha-rs/releases/download/v0.12.0/sracha-0.12.0-x86_64-unknown-linux-musl-v2.tar.gz -o sracha.tar.gz
     mkdir -p sracha_dl
     tar xzf sracha.tar.gz -C sracha_dl
     find sracha_dl -type f -name sracha -exec mv {} /bin_external/ \;
@@ -114,7 +114,7 @@ DPKGCFG
     mv sortmerna*/bin/* /bin_external/
     
     # Salmon
-    curl -fsSL --retry 10 https://github.com/COMBINE-lab/salmon/releases/download/v2.7.0/salmon-cli-x86_64-unknown-linux-gnu.tar.xz -o salmon.tar.xz
+    curl -fsSL --retry 10 https://github.com/COMBINE-lab/salmon/releases/download/v2.13.0/salmon-cli-x86_64-unknown-linux-gnu.tar.xz -o salmon.tar.xz
     mkdir -p salmon_dl
     tar xf salmon.tar.xz -C salmon_dl --strip-components=1
     mv salmon_dl/salmon /bin_external/
@@ -137,7 +137,7 @@ DPKGCFG
     mv subread*/bin/* /bin_external/
     
     # BBTools (repair.sh)
-    curl -fsSL --retry 10 https://sourceforge.net/projects/bbmap/files/BBMap_40.05.tar.gz/download -o bbmap.tar.gz
+    curl -fsSL --retry 10 https://sourceforge.net/projects/bbmap/files/BBMap_40.07.tar.gz/download -o bbmap.tar.gz
     tar xzf bbmap.tar.gz
     mv bbmap /bin_external/bbmap
     rm -rf /bin_external/bbmap/resources /bin_external/bbmap/networks
@@ -214,7 +214,7 @@ DPKGCFG
     rm -rf mirdeep2 mirdeep2.tar.gz
 
     # DIAMOND (ortholog detection, orthologr DIAMOND_RBH/DIAMOND_BH)
-    curl -fsSL --retry 10 https://github.com/bbuchfink/diamond/releases/download/v2.2.8/diamond-linux64.tar.gz -o diamond.tar.gz
+    curl -fsSL --retry 10 https://github.com/bbuchfink/diamond/releases/download/v2.2.9/diamond-linux64.tar.gz -o diamond.tar.gz
     tar xzf diamond.tar.gz
     mv diamond /bin_external/
 

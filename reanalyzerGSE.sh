@@ -1773,12 +1773,12 @@ _log_step "Step_3a_Prepare" "start"
 		if [ -z "$strand" ]; then
 			echo -e "\nLooking for indexes or indexing transcripts in $transcripts...\n"
 			mkdir -p $output_folder/$name/indexes
-			salmon_idx=$CURRENT_DIR/indexes/${organism}_salmon2_idx
+			salmon_idx=$CURRENT_DIR/indexes/${organism}_salmon3_idx
 			if [ ! -d "$salmon_idx" ]; then
-				if [ ! -d "$output_folder/$name/indexes/${organism}_salmon2_idx" ]; then
-					salmon index -p $cores -t $transcripts -i $output_folder/$name/indexes/${organism}_salmon2_idx --tmpdir $TMPDIR &> $output_folder/$name/indexes/${organism}_salmon2_idx.log
+				if [ ! -d "$output_folder/$name/indexes/${organism}_salmon3_idx" ]; then
+					salmon index -p $cores -t $transcripts -i $output_folder/$name/indexes/${organism}_salmon3_idx --tmpdir $TMPDIR &> $output_folder/$name/indexes/${organism}_salmon3_idx.log
 				fi
-				salmon_idx=$output_folder/$name/indexes/${organism}_salmon2_idx
+				salmon_idx=$output_folder/$name/indexes/${organism}_salmon3_idx
 			fi
 
 			mkdir -p $output_folder/$name/strand_prediction
