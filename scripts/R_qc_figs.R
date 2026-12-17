@@ -816,96 +816,113 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
               }
           }
           
-          suppressWarnings(gr <- rtracklayer::import(annotation_file, format=fmt))
+          gtf_exons <- FALSE
+          if (fmt == "gtf") {
+              suppressWarnings(gr <- rtracklayer::import(annotation_file, format = "gtf", feature.type = "exon"))
+              gtf_exons <- length(gr) > 0 && all(c("transcript_id", "gene_id") %in% colnames(mcols(gr)))
+          }
+          if (gtf_exons) {
+              mcols(gr) <- mcols(gr)[, intersect(colnames(mcols(gr)), c("type", "gene_id", "transcript_id", "exon_id")), drop = FALSE]
+              gr <- gr[!is.na(gr$transcript_id) & nzchar(gr$transcript_id) & !is.na(gr$gene_id) & nzchar(gr$gene_id)]
+              cat(sprintf("Read the %d exon lines of the GTF\n", length(gr)))
+              unstranded_tx <- unique(gr$transcript_id[as.character(strand(gr)) == "*"])
+              if (length(unstranded_tx) > 0) {
+                cat(sprintf("Leaving out %d transcripts with unstranded exons (strand '.') from the gene body coverage\n", length(unstranded_tx)))
+                gr <- gr[!gr$transcript_id %in% unstranded_tx]
+              }
+          } else {
+            suppressWarnings(gr <- rtracklayer::import(annotation_file, format=fmt))
           
-          cat("Sanitizing metadata for txdbmaker (flattening lists)...\n")
-          needed_cols <- intersect(colnames(mcols(gr)), c("type", "ID", "Parent", "Name", "transcript_id", "gene_id", "exon_id", "exon_name"))
-          mc <- mcols(gr)[, needed_cols, drop=FALSE]
+            cat("Sanitizing metadata for txdbmaker (flattening lists)...\n")
+            needed_cols <- intersect(colnames(mcols(gr)), c("type", "ID", "Parent", "Name", "transcript_id", "gene_id", "exon_id", "exon_name"))
+            mc <- mcols(gr)[, needed_cols, drop=FALSE]
           
-          for (col in colnames(mc)) {
-            if (is(mc[[col]], "List") || is.list(mc[[col]])) {
-              # Extract first element of any list/AtomicList to prevent length > 1 coercion errors
-              mc[[col]] <- as.character(sapply(mc[[col]], function(x) if(length(x) > 0) as.character(x[[1]]) else NA))
+            for (col in colnames(mc)) {
+              if (is(mc[[col]], "List") || is.list(mc[[col]])) {
+                # Extract first element of any list/AtomicList to prevent length > 1 coercion errors
+                mc[[col]] <- as.character(sapply(mc[[col]], function(x) if(length(x) > 0) as.character(x[[1]]) else NA))
+              }
             }
-          }
           
-          # Synthesize missing ID and Parent attrs for txdbmaker
-          # Be robust to both GFF3 (has ID/Parent) and GTF (has gene_id/transcript_id)
-          if (!"ID" %in% colnames(mc)) mc$ID <- NA_character_
-          if (!"Parent" %in% colnames(mc)) mc$Parent <- NA_character_
+            # Synthesize missing ID and Parent attrs for txdbmaker
+            # Be robust to both GFF3 (has ID/Parent) and GTF (has gene_id/transcript_id)
+            if (!"ID" %in% colnames(mc)) mc$ID <- NA_character_
+            if (!"Parent" %in% colnames(mc)) mc$Parent <- NA_character_
           
-          has_gene_id <- "gene_id" %in% colnames(mc)
-          has_tx_id   <- "transcript_id" %in% colnames(mc)
+            has_gene_id <- "gene_id" %in% colnames(mc)
+            has_tx_id   <- "transcript_id" %in% colnames(mc)
           
-          # Define feature-type groups flexibly
-          gene_like <- c("gene", "pseudogene")
-          tx_like   <- c("mRNA", "transcript", "pseudogenic_transcript",
-                         "snRNA", "snoRNA", "tRNA", "rRNA", "ncRNA",
-                         "lnc_RNA", "primary_transcript", "guide_RNA")
-          sub_like  <- c("exon", "CDS", "five_prime_UTR", "three_prime_UTR",
-                         "start_codon", "stop_codon")
+            # Define feature-type groups flexibly
+            gene_like <- c("gene", "pseudogene")
+            tx_like   <- c("mRNA", "transcript", "pseudogenic_transcript",
+                           "snRNA", "snoRNA", "tRNA", "rRNA", "ncRNA",
+                           "lnc_RNA", "primary_transcript", "guide_RNA")
+            sub_like  <- c("exon", "CDS", "five_prime_UTR", "three_prime_UTR",
+                           "start_codon", "stop_codon")
 
-          # 1) Gene-level: ID <- gene_id (or Name)
-          idx_gene <- mc$type %in% gene_like & (is.na(mc$ID) | mc$ID == "")
-          if (any(idx_gene)) {
-             if (has_gene_id)  mc$ID[idx_gene] <- as.character(mc$gene_id[idx_gene])
-             still <- mc$type %in% gene_like & (is.na(mc$ID) | mc$ID == "")
-             if (any(still) && "Name" %in% colnames(mc))
-                mc$ID[still] <- as.character(mc$Name[still])
-             still <- mc$type %in% gene_like & (is.na(mc$ID) | mc$ID == "")
-             if (any(still))
-                mc$ID[still] <- paste0("gene_unnamed_", seq_len(sum(still)))
-          }
+            # 1) Gene-level: ID <- gene_id (or Name)
+            idx_gene <- mc$type %in% gene_like & (is.na(mc$ID) | mc$ID == "")
+            if (any(idx_gene)) {
+               if (has_gene_id)  mc$ID[idx_gene] <- as.character(mc$gene_id[idx_gene])
+               still <- mc$type %in% gene_like & (is.na(mc$ID) | mc$ID == "")
+               if (any(still) && "Name" %in% colnames(mc))
+                  mc$ID[still] <- as.character(mc$Name[still])
+               still <- mc$type %in% gene_like & (is.na(mc$ID) | mc$ID == "")
+               if (any(still))
+                  mc$ID[still] <- paste0("gene_unnamed_", seq_len(sum(still)))
+            }
 
-          # 2) Transcript-level: ID <- transcript_id, Parent <- gene_id
-          idx_tx <- mc$type %in% tx_like & (is.na(mc$ID) | mc$ID == "")
-          if (any(idx_tx)) {
-             if (has_tx_id)   mc$ID[idx_tx] <- as.character(mc$transcript_id[idx_tx])
-             if (has_gene_id) {
-                no_parent <- mc$type %in% tx_like & (is.na(mc$Parent) | mc$Parent == "")
-                mc$Parent[no_parent] <- as.character(mc$gene_id[no_parent])
-             }
-          }
+            # 2) Transcript-level: ID <- transcript_id, Parent <- gene_id
+            idx_tx <- mc$type %in% tx_like & (is.na(mc$ID) | mc$ID == "")
+            if (any(idx_tx)) {
+               if (has_tx_id)   mc$ID[idx_tx] <- as.character(mc$transcript_id[idx_tx])
+               if (has_gene_id) {
+                  no_parent <- mc$type %in% tx_like & (is.na(mc$Parent) | mc$Parent == "")
+                  mc$Parent[no_parent] <- as.character(mc$gene_id[no_parent])
+               }
+            }
 
-          # 3) Sub-features (exon, CDS, …): Parent <- transcript_id
-          idx_sub <- mc$type %in% sub_like & (is.na(mc$Parent) | mc$Parent == "")
-          if (any(idx_sub) && has_tx_id) {
-             mc$Parent[idx_sub] <- as.character(mc$transcript_id[idx_sub])
-          }
+            # 3) Sub-features (exon, CDS, …): Parent <- transcript_id
+            idx_sub <- mc$type %in% sub_like & (is.na(mc$Parent) | mc$Parent == "")
+            if (any(idx_sub) && has_tx_id) {
+               mc$Parent[idx_sub] <- as.character(mc$transcript_id[idx_sub])
+            }
 
-          # 4) Any remaining features without ID: try transcript_id, then gene_id, then generate
-          idx_noid <- is.na(mc$ID) | mc$ID == ""
-          if (any(idx_noid)) {
-             if (has_tx_id) {
-                fill <- idx_noid & !is.na(mc$transcript_id) & mc$transcript_id != ""
-                mc$ID[fill] <- as.character(mc$transcript_id[fill])
-                idx_noid <- is.na(mc$ID) | mc$ID == ""
-             }
-             if (has_gene_id && any(idx_noid)) {
-                fill <- idx_noid & !is.na(mc$gene_id) & mc$gene_id != ""
-                mc$ID[fill] <- as.character(mc$gene_id[fill])
-                idx_noid <- is.na(mc$ID) | mc$ID == ""
-             }
-             if (any(idx_noid)) {
-                mc$ID[idx_noid] <- paste0("feature_unnamed_", seq_len(sum(idx_noid)))
-             }
-          }
+            # 4) Any remaining features without ID: try transcript_id, then gene_id, then generate
+            idx_noid <- is.na(mc$ID) | mc$ID == ""
+            if (any(idx_noid)) {
+               if (has_tx_id) {
+                  fill <- idx_noid & !is.na(mc$transcript_id) & mc$transcript_id != ""
+                  mc$ID[fill] <- as.character(mc$transcript_id[fill])
+                  idx_noid <- is.na(mc$ID) | mc$ID == ""
+               }
+               if (has_gene_id && any(idx_noid)) {
+                  fill <- idx_noid & !is.na(mc$gene_id) & mc$gene_id != ""
+                  mc$ID[fill] <- as.character(mc$gene_id[fill])
+                  idx_noid <- is.na(mc$ID) | mc$ID == ""
+               }
+               if (any(idx_noid)) {
+                  mc$ID[idx_noid] <- paste0("feature_unnamed_", seq_len(sum(idx_noid)))
+               }
+            }
           
-          cat(sprintf("  ID/Parent synthesis complete: %d features, %d with ID, %d with Parent\n",
-                      nrow(mc), sum(!is.na(mc$ID) & mc$ID != ""), sum(!is.na(mc$Parent) & mc$Parent != "")))
+            cat(sprintf("  ID/Parent synthesis complete: %d features, %d with ID, %d with Parent\n",
+                        nrow(mc), sum(!is.na(mc$ID) & mc$ID != ""), sum(!is.na(mc$Parent) & mc$Parent != "")))
           
-          mcols(gr) <- mc
+            mcols(gr) <- mc
 
-          unstranded <- as.character(strand(gr)) == "*"
-          unstranded_tx <- unique(mc$Parent[unstranded & mc$type %in% sub_like])
-          unstranded_tx <- unstranded_tx[!is.na(unstranded_tx) & unstranded_tx != ""]
-          if (length(unstranded_tx) > 0) {
-            unstranded_genes <- unique(mc$Parent[mc$type %in% tx_like & mc$ID %in% unstranded_tx])
-            drop <- (mc$type %in% sub_like & mc$Parent %in% unstranded_tx) |
-                    (mc$type %in% tx_like & mc$ID %in% unstranded_tx) |
-                    (mc$type %in% gene_like & unstranded & mc$ID %in% unstranded_genes)
-            cat(sprintf("Leaving out %d transcripts with unstranded exons (strand '.') from the gene body coverage\n", length(unstranded_tx)))
-            gr <- gr[!drop]
+            unstranded <- as.character(strand(gr)) == "*"
+            unstranded_tx <- unique(mc$Parent[unstranded & mc$type %in% sub_like])
+            unstranded_tx <- unstranded_tx[!is.na(unstranded_tx) & unstranded_tx != ""]
+            if (length(unstranded_tx) > 0) {
+              unstranded_genes <- unique(mc$Parent[mc$type %in% tx_like & mc$ID %in% unstranded_tx])
+              drop <- (mc$type %in% sub_like & mc$Parent %in% unstranded_tx) |
+                      (mc$type %in% tx_like & mc$ID %in% unstranded_tx) |
+                      (mc$type %in% gene_like & unstranded & mc$ID %in% unstranded_genes)
+              cat(sprintf("Leaving out %d transcripts with unstranded exons (strand '.') from the gene body coverage\n", length(unstranded_tx)))
+              gr <- gr[!drop]
+            }
+
           }
 
           suppressWarnings(txdb <- txdbmaker::makeTxDbFromGRanges(gr))
@@ -925,8 +942,8 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
           feat_lengths <- sum(width(exons_grouped))
           valid_tx <- names(feat_lengths[feat_lengths >= 100])
           
-          # Cap at 50000 features to keep runtime reasonable
-          max_features <- 50000
+          # Cap at 10000 features to keep runtime reasonable
+          max_features <- 10000
           if (length(valid_tx) > max_features) {
             cat(sprintf("Subsampling %d -> %d %s for gene body coverage (runtime cap)...\n", length(valid_tx), max_features, feature_label))
             set.seed(42)
@@ -1073,7 +1090,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
    "11_top100_correlation" = "Correlation on the 100 most variable genes: Spearman and Pearson matrices and a Ward.D2 dendrogram, from the log2 normalised CPM of those genes.",
    "12_scatter_condition" = "Condition scatter plots: mean log2 normalised CPM of each gene in one condition against another, for every pair of conditions, with their correlation and the identity line.",
    "14_dispersion" = "Biological coefficient of variation: edgeR's BCV of every gene against its average log-CPM, with the common and trended values, estimated from the replicated conditions; the common BCV is the typical variation between replicates (about 0.1 for genetically identical model organisms, 0.4 or more for human samples) and is the value to consider for -bcv/-fixed_bcv in comparisons with a single sample.",
-   "13_gene_body_coverage" = "Gene body coverage: average read coverage along the gene body, 5' to 3', for each BAM (up to 50,000 transcripts of at least 100 bp); a slope points to 3' or 5' bias from RNA degradation or library preparation."
+   "13_gene_body_coverage" = "Gene body coverage: average read coverage along the gene body, 5' to 3', for each BAM (up to 10,000 transcripts of at least 100 bp); a slope points to 3' or 5' bias from RNA degradation or library preparation."
  )
  tryCatch({
    qc_readme_lines <- c(paste0("Blocks of ", label, "_", label2, "_QC.pdf, in the order they appear:"), "",
