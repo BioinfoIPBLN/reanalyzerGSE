@@ -317,7 +317,7 @@ pkgs <- c(
   "interp", "IRanges", "irlba", "isoband", "IsoformSwitchAnalyzeR", "iterators", "jpeg", "jquerylib", "jsonlite", "KEGGgraph",
   "KEGGREST", "kernlab", "knitr", "labeling", "lambda.r", "later", "latticeExtra", "lazyeval", "leaps", "lifecycle",
   "limma", "limSolve", "listenv", "lme4", "lmodel2", "lmtest", "locfdr", "locfit", "lpSolve", "lsa",
-  "lubridate", "magick", "magrittr", "MatrixGenerics", "MatrixModels", "matrixStats", "MCL", "memoise", "memuse",
+  "lubridate", "magick", "magrittr", "MatrixGenerics", "MatrixModels", "matrixStats", "MCL", "memoise", "memuse", "metafor",
   "Mfuzz", "mime", "miniUI", "minpack.lm", "minqa", "mixtools", "modelr", "msigdbr", "multcomp",
   "multcompView", "multiMiR", "mvtnorm", "network", "nloptr", "NormqPCR", "numDeriv", "openssl", "openxlsx",
   "otel", "pandoc", "parallelly", "patchwork", "pathview", "pbapply", "pbkrtest", "pbmcapply", "pdftools",

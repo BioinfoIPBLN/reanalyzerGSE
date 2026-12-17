@@ -130,6 +130,16 @@ To see how much a sample drives the results before removing it, `-los`/`leave_ou
 leave_out_samples: "auto"                    # or e.g. "S1_Rep1,S2_Rep3"
 ```
 
+### Meta-analysis of several runs
+
+Every DE table has a `logFC_SE` column with the standard error of the log2 fold change, so the same comparison analysed in several studies, one run each, can be pooled afterwards with `R_meta_analysis.R`. It checks that the studies agree in direction (pairwise correlation of the log2FC; a negative one flags a reversed contrast), then pools every gene with a random-effects model (metafor; tau², I², 95% prediction interval), a fixed-effect model and a Stouffer combination, and with three or more studies repeats the model without each study to mark the genes that do not depend on any one of them. The design follows [metaXpress](https://github.com/hossainlab/metaXpress).
+
+```
+apptainer exec -B /data reanalyzerGSE.sif R_meta_analysis.R studies.tsv meta_out 8
+```
+
+`studies.tsv` lists one study per row (`study`, `path` to a run's results folder or DE table, `comparison` as a number or `KO vs WT`); see the [wiki](https://github.com/BioinfoIPBLN/reanalyzerGSE/wiki/Meta-Analysis) for the columns, options and output.
+
 An updated version of [miARma-seq](https://github.com/eandresleon/miARma-seq) has been included in reanalyzerGSE [here](https://github.com/BioinfoIPBLN/reanalyzerGSE/tree/main/external_software/miARma-seq).
 
 Please refer to the help ('-h') or contact us for any further clarification.
