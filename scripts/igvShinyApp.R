@@ -19,6 +19,9 @@ default_gtf     <- "/path/to/annotation.gtf"
 default_bw_dir  <- "/path/to/bigwig_folder/"
 genome_name     <- "GENOME_NAME_PLACEHOLDER"   # e.g. "mm39", "hg38"
 # ---------------------------------------------------------------------
+default_fasta   <- normalizePath(default_fasta, mustWork = FALSE)
+default_gtf     <- normalizePath(default_gtf, mustWork = FALSE)
+default_bw_dir  <- paste0(sub("/+$", "", normalizePath(default_bw_dir, mustWork = FALSE)), "/")
 
 # Derive a sensible initial locus from a random contig in the GTF (first 1000 bp)
 get_initial_locus <- function(gtf_path) {

@@ -3318,7 +3318,7 @@ if run_step step8; then
 	# Convert tables to xlsx before sphinx so download links work in the report
 	if [ "$convert_tables_excel" == "yes" ]; then
 		echo -e "Converting tables to xlsx..."
-		R_convert_tables.R $output_folder/$name $cores "log_parallel|jquery|bamqc|rnaseqqc|samtools|strand|/indexes/" > $output_folder/$name/R_convert_tables.log 2>&1
+		R_convert_tables.R $output_folder/$name $cores "log_parallel|jquery|bamqc|rnaseqqc|samtools|strand|/indexes/|/multiqc_out/" > $output_folder/$name/R_convert_tables.log 2>&1
 	fi
 	for _old_report in "$output_folder/$name"/final_results_reanalysis0*/sphinx_report "$output_folder/$name"/final_results_reanalysis0*/final_report.html; do
 		[ -e "$_old_report" ] && rm -rf "$_old_report"
@@ -3463,6 +3463,7 @@ _log_step "Step_9_Cleanup" "start"
 
 	### Deploy igvShinyApp.R to final results folders
 	if [ -f "$CURRENT_DIR/scripts/igvShinyApp.R" ]; then
+		igv_rel() { if [[ "$1" == /* ]]; then realpath -s -m --relative-to="$final_dir_igv" "$1"; else echo "$1"; fi; }
 		IFS=', ' read -r -a array_annot <<< "$annotation_input"
 		for index in "${!array_annot[@]}"; do
 			final_dir_igv=$(find $output_folder/$name -maxdepth 1 -type d -name "final_results_reanalysis${index}_*" | head -1)
@@ -3477,20 +3478,21 @@ _log_step "Step_9_Cleanup" "start"
 					echo "NOTE: igvShinyApp.R points at $ref_for_igv, which is compressed; the app needs an uncompressed or bgzip-compressed FASTA with its .fai index, so if it is plain gzip please decompress it (or recompress it with bgzip) and update the FASTA path in the app."
 				fi
 				cp "$CURRENT_DIR/scripts/igvShinyApp.R" "$final_dir_igv/igvShinyApp.R"
-				sed -i "s|/path/to/reference_genome.fa|${ref_for_igv}|g" "$final_dir_igv/igvShinyApp.R"
-				sed -i "s|/path/to/annotation.gtf|${gtf_for_igv}|g"          "$final_dir_igv/igvShinyApp.R"
-				sed -i "s|/path/to/bigwig_folder/|${bw_dir}/|g"              "$final_dir_igv/igvShinyApp.R"
+				sed -i "s|/path/to/reference_genome.fa|$(igv_rel "$ref_for_igv")|g" "$final_dir_igv/igvShinyApp.R"
+				sed -i "s|/path/to/annotation.gtf|$(igv_rel "$gtf_for_igv")|g"          "$final_dir_igv/igvShinyApp.R"
+				sed -i "s|/path/to/bigwig_folder/|$(igv_rel "$bw_dir")/|g"              "$final_dir_igv/igvShinyApp.R"
 				sed -i "s|GENOME_NAME_PLACEHOLDER|${organism}|g"             "$final_dir_igv/igvShinyApp.R"
 				if [ ! -z "$reference_genome_groups" ]; then
 					{
 						echo "LIMITATION: this analysis used SEVERAL reference genomes (-rG), but igvShinyApp.R can only be configured with one."
-						echo "The deployed app points at: ${ref_for_igv} (the -r genome), with coverage tracks from ${bw_dir}/"
+						echo "The deployed app points at: $(igv_rel "$ref_for_igv") (the -r genome), with coverage tracks from $(igv_rel "$bw_dir")/"
 						echo "Only the samples aligned to that same genome will be displayed correctly. To browse the others, edit igvShinyApp.R"
 						echo "and replace the reference genome and the bigwig folder with the matching pair from the table below."
+						echo "All paths are relative to this folder, the one that holds igvShinyApp.R."
 						echo ""
 						echo "group<TAB>reference_genome<TAB>bigwig_folder" | sed 's,<TAB>,\t,g'
 						for _gi in "${!genome_group_labels[@]}"; do
-							echo -e "${genome_group_labels[$_gi]}\t${genome_group_fastas_input[$_gi]}\t$output_folder/$name/miARma_out_genome$_gi/${aligner}_results"
+							echo -e "${genome_group_labels[$_gi]}\t$(igv_rel "${genome_group_fastas_input[$_gi]}")\t$(igv_rel "$output_folder/$name/miARma_out_genome$_gi/${aligner}_results")"
 						done
 						echo ""
 						echo "The per-sample assignment is in reads_study_info/genome_group_assignment.tsv"
@@ -3543,6 +3545,17 @@ if [ "$report_home" == "$output_folder/$name" ] && [ -n "$report_dest" ] && [ -d
 	[ -f "$report_home/final_report.html" ] && mv "$report_home/final_report.html" "$report_dest/"
 	echo -e "\nThe final report is in $report_dest/final_report.html\n"
 fi
+if [ -n "$report_dest" ]; then
+	for _fr in $(find "$output_folder/$name" -maxdepth 1 -type d -regextype posix-extended -regex '.*/final_results_reanalysis[0-9]+_.+'); do
+		_fr_new=$(basename "$_fr")
+		_fr_old=$(echo "$_fr_new" | sed -E 's/^(final_results_reanalysis[0-9]+)_.*/\1/')
+		for _rf in "$report_dest/final_report.html" "$report_dest/sphinx_report/html/index.html"; do
+			[ -f "$_rf" ] && sed -i "s#\b$_fr_old/#$_fr_new/#g" "$_rf"
+		done
+	done
+	[ -d "$report_dest/sphinx_report" ] && find "$report_dest/sphinx_report" -mindepth 1 -type d -empty -delete 2>/dev/null
+fi
+find "$output_folder/$name" -maxdepth 1 -type d -name '.*_cache' -empty -delete 2>/dev/null
 
 if [[ -n "$end_step" && "$end_step" != "none" && "$end_step" != "all" ]]; then
 	echo -e "\n\n\nPIPELINE FORCE-ENDED after '$end_step' as requested (-Es/-end_step); any later steps were skipped. Best wishes\n\n\n"
