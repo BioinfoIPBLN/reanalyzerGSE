@@ -68,7 +68,9 @@ clusterProfiler_full: "no"             # Additional clusterProfiler analyses ('y
 clusterProfiler_gsea: "yes"            # clusterProfiler GSEA of GO, KEGG and Reactome on every gene tested, in every run ('yes' or 'no'); the slower WikiPathways, KEGG module and disease analyses stay under clusterProfiler_full
 expression_level_enrichment: "no"     # Enrichment of the genes grouped by expression level in each condition ('no', 'yes', or 'auto': only without DEGs)
 report_images: "folder"                # Plot previews of the functional enrichment report: 'folder' (PNG files in DGE/functional_enrichment_report_files, light HTML) or 'embedded' (one self-contained HTML, large)
-clusterProfiler_cores: 3               # Gene lists enriched concurrently per comparison (default 3). Bounded by KEGG request rate, not CPU
+clusterProfiler_cores: 3               # Minimum gene lists enriched concurrently per comparison (default 3); with fewer comparisons than cores/clusterProfiler_cores, each comparison gets an equal share of the cores. Bounded by KEGG request rate, not CPU
+clusterProfiler_pmcplot: "no"          # pmcplot of each clusterProfiler GO result: Europe PMC articles per year for its top 10 terms ('yes' or 'no'); needs the Europe PMC web service
+clusterProfiler_GO_description: "no"   # GO_description tables per gene list: groupGO counts at GO levels 2-6 and the GO terms of the genes with their level ('yes' or 'no'); descriptive, slow
 batch: "no"                            # Batch effect correction ('yes' or 'no')
 bed_mode: "no"                         # Convert to BED format for genome browsers ('yes' or 'no')
 deconvolution: "no"                    # Deconvolution method: 'no', 'CDSeq', or 'BisqueRNA'

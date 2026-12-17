@@ -178,7 +178,7 @@ if [ "$functional_enrichment_analyses" == "no" ]; then
 elif [ "$small_rna" == "yes" ]; then
 	echo "  functional enrichment: ORA of the $mirna_target_tables multiMiR targets of the DE miRNAs (human, mouse, rat)"
 else
-	echo "  functional enrichment: ORA (GO, KEGG, Reactome), GSEA $clusterProfiler_gsea, extended analyses $clusterProfiler_full, autoGO/Panther for human and mouse; report images: $report_images"
+	echo "  functional enrichment: ORA (GO, KEGG, Reactome), GSEA $clusterProfiler_gsea, extended analyses $clusterProfiler_full, pmcplot $clusterProfiler_pmcplot, GO_description tables $clusterProfiler_GO_description, autoGO/Panther for human and mouse; report images: $report_images"
 fi
 if [ "$tf_activity" == "yes" ] && [ "$small_rna" != "yes" ]; then
 	tf_org="${organism_argument:-$organism}"

@@ -67,7 +67,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -sRh | -mirna_hairpin_fa # miRBase hairpin.fa (https://www.mirbase.org/download/hairpin.fa), required by -sRn
 	        -sRt | -mirna_target_tables # multiMiR tables used to collect the targets of the DE miRNAs in small RNA mode: 'validated' (by default, miRTarBase, TarBase and miRecords), 'predicted' (top 20 percent of the predictions of each database) or 'all'
 	        -cPf | -clusterProfiler_full # Whether to perform additional functional enrichment analyses with multiple databases using clusterProfiler, by default only ORA for GO BP, GO MF and GO CC, and KEGG and REACTOME enrichment, will be performed, as additional analyses may be slow if many significant DEGs or multiple number of comparisons ('yes' or 'no', by default)
-	        -cPc | -clusterProfiler_cores # Number of gene lists to enrich concurrently within each comparison (3 by default). The ceiling here is KEGG, not CPU: enrichKEGG/gseKEGG and the pathview snapshots query rest.kegg.jp, so every unit of concurrency multiplies the request rate against a shared public service. Raise it only when '-cPf no' (which removes the GSEA-KEGG and module-KEGG calls) or when KEGG enrichment is not needed
+	        -cPc | -clusterProfiler_cores # Minimum number of gene lists enriched at the same time within each comparison (3 by default). The comparisons run in parallel, -p divided by this value at a time, and when there are fewer comparisons than that, each one gets an equal share of -p instead. The ceiling here is KEGG, not CPU: enrichKEGG/gseKEGG and the pathview snapshots query rest.kegg.jp, so every unit of concurrency multiplies the request rate against a shared public service. Raise it only when '-cPf no' (which removes the GSEA-KEGG and module-KEGG calls) or when KEGG enrichment is not needed
 	        -b | -batch # Batch effect present? (no by default, yes if correction through Combat-seq and model is to be performed, and info is going to be required in other arguments or prompts). The ComBat-seq counts are used for the QC figures only; the differential expression adjusts for the batch through the model, with '-C' or, if '-C' is not given, with the batch vector itself
 	        -B | -bed_mode # Whether to convert list of files to bed format so they can be visualized in genome browsers ('yes' or 'no', by default)
 	        -Dc | -deconvolution # Deconvolution method for bulk RNA-seq data: 'no' (default), 'CDSeq' (unsupervised, may take hours), or 'BisqueRNA' (reference-based, requires -scM, -scP, and -bulkM)
@@ -131,6 +131,8 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -cPu | -clusterProfiler_universe # Universe to use in clusterProfiler iterations ('all' or 'detected', by default)
 	        -mGS | -clusterProfiler_minGSSize # minGSSize parameter to use in clusterProfiler iterations (a number, '10' by default)
 	        -MGS | -clusterProfiler_maxGSSize # maxGSSize parameter to use in clusterProfiler iterations (a number, '500' by default)
+	        -cPp | -clusterProfiler_pmcplot # Whether to draw the clusterProfiler pmcplot of each GO result, the number of Europe PMC articles per year that mention its top 10 terms ('no' by default, or 'yes'). It needs the Europe PMC web service, which often refuses these requests
+	        -cPd | -clusterProfiler_GO_description # Whether to write the GO_description tables of each gene list in the clusterProfiler folders: the groupGO counts of its genes at GO levels 2 to 6 and the GO terms of its genes with their level, for BP, MF and CC ('no' by default, or 'yes'). They are descriptive, with no test, and add several minutes per gene list
 	        -cPg | -clusterProfiler_gsea # Whether to run the clusterProfiler GSEA of GO, KEGG and Reactome on every gene tested, ranked by log2FC, in every run ('yes' by default, or 'no'). It does not depend on the number of DEGs. The slower WikiPathways, KEGG module and disease (DO, NCG, DisGeNET) analyses, the DOSE permutation GSEA and the extra GSEA plots stay behind -cPf
 	        -Ele | -expression_level_enrichment # Functional enrichment of the genes grouped by their expression level in each condition: 'no' (by default), 'yes', or 'auto' (only when no comparison has DEGs at FDR < 0.05). Meant for runs without DEGs, to interpret the transcriptional profile of each condition. The genes that passed the expression filter are split into fifths by their mean log2(TPM + 1) over the samples of each condition, and the Very_High, High, Low and Very_Low fifths are tested, plus, with two or more conditions, the genes of each of those fifths that are at least two fifths away in every other condition (e.g. Very_High in one condition and Medium or lower in all the others). Over-representation of GO, KEGG and Reactome for the organisms with an annotation package, or of the GO and KEGG terms of the annotation (see -non_reference_funct_enrichm) for the others, against the filtered genes (or all the annotated genes with -cPu all), with -cPm, -mGS and -MGS. Sets of fewer than 10 genes are not tested, and a term is significant with an adjusted p-value below 0.05 and 3 or more genes of the set. The sets come from no statistical test between conditions, so the results are descriptive. Results in final_results_reanalysis*/expression_level_enrichment/ and in the HTML report
 	        -rA | -report_images # Where the plot previews of the functional enrichment report are kept: 'folder' (by default, PNG files in DGE/functional_enrichment_report_images next to the report, so the HTML stays light and loads fast; keep the folder with the report) or 'embedded' (one self-contained HTML, which can reach 100 MB with many comparisons)
@@ -239,6 +241,8 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 		-Dfm | -design_formula) design_formula=${arguments[index]} ;;
 		-Dcon | -design_contrasts) design_contrasts=${arguments[index]} ;;
 		-cPg | -clusterProfiler_gsea) clusterProfiler_gsea=${arguments[index]} ;;
+		-cPp | -clusterProfiler_pmcplot) clusterProfiler_pmcplot=${arguments[index]} ;;
+		-cPd | -clusterProfiler_GO_description) clusterProfiler_GO_description=${arguments[index]} ;;
 		-rA | -report_images) report_images=${arguments[index]} ;;
 		-Ele | -expression_level_enrichment) expression_level_enrichment=${arguments[index]} ;;
 		-Dm | -debug_module) debug_module=${arguments[index]} ;;
@@ -785,6 +789,16 @@ fi
 case "$clusterProfiler_gsea" in
 	yes|no) : ;;
 	*) echo "Error: -cPg/-clusterProfiler_gsea must be 'yes' or 'no'. You provided: $clusterProfiler_gsea"; exit 1 ;;
+esac
+clusterProfiler_pmcplot=${clusterProfiler_pmcplot:-no}
+case "$clusterProfiler_pmcplot" in
+	yes|no) : ;;
+	*) echo "Error: -cPp/-clusterProfiler_pmcplot must be 'yes' or 'no'. You provided: $clusterProfiler_pmcplot"; exit 1 ;;
+esac
+clusterProfiler_GO_description=${clusterProfiler_GO_description:-no}
+case "$clusterProfiler_GO_description" in
+	yes|no) : ;;
+	*) echo "Error: -cPd/-clusterProfiler_GO_description must be 'yes' or 'no'. You provided: $clusterProfiler_GO_description"; exit 1 ;;
 esac
 if [ -z "$report_images" ]; then
 	report_images="folder"

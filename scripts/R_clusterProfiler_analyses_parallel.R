@@ -11,6 +11,8 @@ uni <- args[8] # if not provided, "detected"
 minGS <- as.numeric(args[9]) # if not provided, 10
 maxGS <- as.numeric(args[10]) # if not provided, 500
 gsea_default <- if (length(args) >= 11 && !is.na(args[11]) && nzchar(args[11])) args[11] else "yes" # clusterProfiler_gsea: GSEA of GO, KEGG and Reactome in every run
+pmc_plots <- if (length(args) >= 12 && !is.na(args[12]) && nzchar(args[12])) args[12] else "no"
+go_description_tables <- if (length(args) >= 13 && !is.na(args[13]) && nzchar(args[13])) args[13] else "no"
 
 ### Preparing:
 print(paste0("Current date: ",date()))
@@ -437,14 +439,14 @@ process_file <- function(file){
     writeLines(c(paste0("mode=", uni), paste0("genes=", length(unique(universe))), paste0("entrez=", length(unique(universe_2)))),
                file.path(path2, "universe.txt"))
 
-    if((all_analyses == "yes" || all_analyses == "no") && ora_unit) {
+    if(go_description_tables == "yes" && ora_unit) {
       print(paste0("Processing ",file,"_",name_internal,"... Gene classification based on GO distribution at a specific level (2-6)"))
       ###### 1. Gene classification based on GO distribution at a specific level:
         while(dev.cur() > 1) dev.off()
         for (levelgo in 2:6){
           # print(paste0("groupGO_level_",levelgo))
           tryCatch({
-            ggo <- c(); Sys.sleep(sample(1:5, size = 1))
+            ggo <- c()
             ggo <- groupGO(gene     = convert_ids(genes_of_interest[[geneset]],mode),
                            OrgDb    = orgDB,
                            keyType  = .sym_kt,
@@ -458,7 +460,7 @@ process_file <- function(file){
             .rgse_write_fail(e, paste0("GO_description_level_",levelgo,"_",geneset,"_groupGO_BP"))
           })
           tryCatch({
-            ggo <- c(); Sys.sleep(sample(1:5, size = 1))
+            ggo <- c()
             ggo <- groupGO(gene     = convert_ids(genes_of_interest[[geneset]],mode),
                            OrgDb    = orgDB,
                            keyType  = .sym_kt,
@@ -472,7 +474,7 @@ process_file <- function(file){
             .rgse_write_fail(e, paste0("GO_description_level_",levelgo,"_",geneset,"_groupGO_MF"))
           })
           tryCatch({
-            ggo <- c(); Sys.sleep(sample(1:5, size = 1))
+            ggo <- c()
             ggo <- groupGO(gene     = convert_ids(genes_of_interest[[geneset]],mode),
                          OrgDb    = orgDB,
                          keyType  = .sym_kt,
@@ -487,7 +489,7 @@ process_file <- function(file){
           })
         }
         tryCatch({
-          b <- c(); Sys.sleep(sample(1:5, size = 1))
+          b <- c()
           b <- .rgse_gene2go(genes = entrez_ids_keys$ENTREZID[entrez_ids_keys$SYMBOL %in% convert_ids(genes_of_interest[[geneset]],mode)], organism = organism_cp, domain = "BP")
           b$GO_Description <- Term(b$"GO ID"); b$Gene_ID <- sapply(b$"Entrezgene ID",function(x){paste(entrez_ids_keys$SYMBOL[entrez_ids_keys$ENTREZID %in% x],collapse=",")})
           # Assuming your data is in a data frame named 'df'
@@ -498,7 +500,7 @@ process_file <- function(file){
             .rgse_write_fail(e, paste0("GO_description_all_",geneset,"_BP"))
         })
         tryCatch({
-          b <- c(); Sys.sleep(sample(1:5, size = 1))
+          b <- c()
           b <- .rgse_gene2go(genes = entrez_ids_keys$ENTREZID[entrez_ids_keys$SYMBOL %in% convert_ids(genes_of_interest[[geneset]],mode)], organism = organism_cp, domain = "MF")
           b$GO_Description <- Term(b$"GO ID"); b$Gene_ID <- sapply(b$"Entrezgene ID",function(x){paste(entrez_ids_keys$SYMBOL[entrez_ids_keys$ENTREZID %in% x],collapse=",")})
           # Assuming your data is in a data frame named 'df'
@@ -509,7 +511,7 @@ process_file <- function(file){
             .rgse_write_fail(e, paste0("GO_description_all_",geneset,"_MF"))
         })
         tryCatch({
-          b <- c(); Sys.sleep(sample(1:5, size = 1))
+          b <- c()
           b <- .rgse_gene2go(genes = entrez_ids_keys$ENTREZID[entrez_ids_keys$SYMBOL %in% convert_ids(genes_of_interest[[geneset]],mode)], organism = organism_cp, domain = "CC")
           b$GO_Description <- Term(b$"GO ID"); b$Gene_ID <- sapply(b$"Entrezgene ID",function(x){paste(entrez_ids_keys$SYMBOL[entrez_ids_keys$ENTREZID %in% x],collapse=",")})
           # Assuming your data is in a data frame named 'df'
@@ -526,7 +528,7 @@ process_file <- function(file){
       while(dev.cur() > 1) dev.off()
       print(paste0("Processing ",file,"_",name_internal,"... GO over-representation analyses"))
       tryCatch({
-                  ego <- c(); Sys.sleep(sample(1:5, size = 1))
+                  ego <- c()
                   if (.n_valid_genes == 0) rgse_skip("none of the genes in this set is in the annotation"); ego <- enrichGO(gene          = convert_ids(genes_of_interest[[geneset]],mode),                                
                                 universe = universe,
                                 minGSSize = minGS,
@@ -559,7 +561,7 @@ process_file <- function(file){
           .rgse_write_fail(e, paste0("GO_overrepresentation_test_",i,"_",geneset,""))
       })
       tryCatch({
-                  ego <- c(); Sys.sleep(sample(1:5, size = 1))
+                  ego <- c()
                   if (.n_valid_genes == 0) rgse_skip("none of the genes in this set is in the annotation"); ego <- enrichGO(gene          = convert_ids(genes_of_interest[[geneset]],mode),
                                 universe = universe,
                                 minGSSize = minGS,
@@ -585,10 +587,11 @@ process_file <- function(file){
                   .rgse_safe_plot(dotplot(ego, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_dotplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(cnetplot(ego), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_cnetplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(heatplot(ego, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_heatplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(treeplot(pairwise_termsim(ego)), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_treeplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(emapplot(pairwise_termsim(ego)), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_emapplot.pdf"),width=15, height=15)
+                  delayedAssign(".termsim", pairwise_termsim(ego))
+                  .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_treeplot.pdf"),width=15, height=15)
+                  .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_emapplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(upsetplot(ego), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_upsetplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(pmcplot(ego$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_pmcplot.pdf"),width=15, height=15)
+                  if (pmc_plots == "yes") .rgse_safe_plot(pmcplot(ego$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_BP_",i,"_",geneset,"_pmcplot.pdf"),width=15, height=15)
                   if(cluster_enrich=="yes"){          
                     clusters <- findPathClusters(ego@result)
                     p <- plotPathClusters(enrichment = ego@result, sim = clusters$similarity, clusters = clusters$clusters, repelLabels = TRUE, drawEllipses = TRUE)
@@ -601,7 +604,7 @@ process_file <- function(file){
           .rgse_write_fail(e, paste0("GO_overrepresentation_test_BP_",i,"_",geneset,""))
       })
       tryCatch({
-                  ego <- c(); Sys.sleep(sample(1:5, size = 1))
+                  ego <- c()
                   if (.n_valid_genes == 0) rgse_skip("none of the genes in this set is in the annotation"); ego <- enrichGO(gene          = convert_ids(genes_of_interest[[geneset]],mode),
                                 universe = universe,
                                 minGSSize = minGS,
@@ -627,10 +630,11 @@ process_file <- function(file){
                   .rgse_safe_plot(dotplot(ego, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_dotplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(cnetplot(ego), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_cnetplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(heatplot(ego, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_heatplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(treeplot(pairwise_termsim(ego)), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_treeplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(emapplot(pairwise_termsim(ego)), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_emapplot.pdf"),width=15, height=15)
+                  delayedAssign(".termsim", pairwise_termsim(ego))
+                  .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_treeplot.pdf"),width=15, height=15)
+                  .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_emapplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(upsetplot(ego), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_upsetplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(pmcplot(ego$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_pmcplot.pdf"),width=15, height=15)
+                  if (pmc_plots == "yes") .rgse_safe_plot(pmcplot(ego$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_MF_",i,"_",geneset,"_pmcplot.pdf"),width=15, height=15)
                   if(cluster_enrich=="yes"){
                     clusters <- findPathClusters(ego@result)
                     p <- plotPathClusters(enrichment = ego@result, sim = clusters$similarity, clusters = clusters$clusters, repelLabels = TRUE, drawEllipses = TRUE)
@@ -643,7 +647,7 @@ process_file <- function(file){
           .rgse_write_fail(e, paste0("GO_overrepresentation_test_MF_",i,"_",geneset,""))
       })
       tryCatch({
-                  ego <- c(); Sys.sleep(sample(1:5, size = 1))
+                  ego <- c()
                   if (.n_valid_genes == 0) rgse_skip("none of the genes in this set is in the annotation"); ego <- enrichGO(gene          = convert_ids(genes_of_interest[[geneset]],mode),
                               universe = universe,
                               minGSSize = minGS,
@@ -669,10 +673,11 @@ process_file <- function(file){
                   .rgse_safe_plot(dotplot(ego, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_dotplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(cnetplot(ego), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_cnetplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(heatplot(ego, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_heatplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(treeplot(pairwise_termsim(ego)), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_treeplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(emapplot(pairwise_termsim(ego)), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_emapplot.pdf"),width=15, height=15)
+                  delayedAssign(".termsim", pairwise_termsim(ego))
+                  .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_treeplot.pdf"),width=15, height=15)
+                  .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_emapplot.pdf"),width=15, height=15)
                   .rgse_safe_plot(upsetplot(ego), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_upsetplot.pdf"),width=15, height=15)
-                  .rgse_safe_plot(pmcplot(ego$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_pmcplot.pdf"),width=15, height=15)
+                  if (pmc_plots == "yes") .rgse_safe_plot(pmcplot(ego$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_overrepresentation_test_CC_",i,"_",geneset,"_pmcplot.pdf"),width=15, height=15)
                   if(cluster_enrich=="yes"){
                     clusters <- findPathClusters(ego@result)
                     p <- plotPathClusters(enrichment = ego@result, sim = clusters$similarity, clusters = clusters$clusters, repelLabels = TRUE, drawEllipses = TRUE)
@@ -752,10 +757,9 @@ process_file <- function(file){
 
       ###### 5. Reactome over-representation:      
           while(dev.cur() > 1) dev.off()
-          Sys.sleep(sample(1:5, size = 1))
           print(paste0("Processing ",file,"_",name_internal,"... Reactome over-representation"))
           tryCatch({
-            gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+            gse_enrich <- c()
             if (length(entrez_ids) == 0) rgse_skip("none of the genes in this set has an Entrez ID"); gse_enrich <- suppressMessages(enrichPathway(gene= entrez_ids,
                                                     organism = organism_cp_react,
                                                     universe = universe_2,
@@ -787,17 +791,17 @@ process_file <- function(file){
 
       ###### 6. Reactome pathways visualization:
           while(dev.cur() > 1) dev.off()
-          Sys.sleep(sample(1:5, size = 1))
           print(paste0("Processing ",file,"_",name_internal,"... Reactome pathways visualization"))
           paths_list <- unique(unlist(lapply(list.files(path = getwd(), pattern = paste0("^REACT_", i, "_", geneset, "\\.txt$"), full.names = TRUE), function(x){
               data <- read.delim(x)
               data_filtered <- data$Description[data$pvalue < 0.05]
           })))
           .react_wd <- getwd()
-          .react_graphite <- if (is.na(.org_info$graphite)) character(0) else tryCatch(names(graphite::pathways(.org_info$graphite, "reactome")), error = function(e) character(0))
           .not_drawn <- setdiff(paths_list, .react_graphite)
           if (length(.not_drawn)) cat(paste0(.not_drawn, "\n"), sep = "", file = paste0(.react_wd, "/reactome_paths_snapshots/not_in_graphite.txt"), append = TRUE)
           paths_list <- intersect(paths_list, .react_graphite)
+          dir.create(.react_claims, recursive = TRUE, showWarnings = FALSE)
+          paths_list <- Filter(function(f) suppressWarnings(dir.create(file.path(.react_claims, utils::URLencode(gsub(" ","_",substr(f,0,40)), reserved = TRUE)), showWarnings = FALSE)), paths_list)
           .rgse_mclapply_timeout(paths_list, .rgse_inner_cores, 3600, function(f){
             tryCatch({
               .rgse_safe_plot(viewPathway(f,readable = TRUE,organism = organism_cp_react),filename = paste0(.react_wd,"/reactome_paths_snapshots/",gsub(" ","_",substr(f,0,40)),"_Reactome.pdf"),width=15, height=15, create.dir=T)
@@ -812,12 +816,11 @@ process_file <- function(file){
       
       ###### 7. Gene Set Enrichment Analysis of Gene Ontology:
           while(dev.cur() > 1) dev.off()
-          Sys.sleep(sample(1:5, size = 1))
           if(identical(geneset, .rgse_gsea_unit)){
               f <- "readlist_fc_backg"
               b <- sort(unlist(genes_of_interest[f]),decreasing=T); names(b) <- convert_ids(gsub(paste0(f,"."),"",names(b)),mode); b <- b[!is.na(names(b)) & nzchar(names(b)) & !duplicated(names(b))]
               tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList= b,                                           
                                            minGSSize = minGS,
                                            maxGSSize = maxGS,
@@ -846,7 +849,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_fgsea"))
               })
               tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                          minGSSize = minGS,
                                          maxGSSize = maxGS,
@@ -868,10 +871,11 @@ process_file <- function(file){
                         .rgse_safe_plot(dotplot(gse_enrich, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_dotplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(cnetplot(gse_enrich,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_cnetplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(heatplot(gse_enrich, showCategory=20,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_heatplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_treeplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_emapplot.pdf"),width=15, height=15)
+                        delayedAssign(".termsim", pairwise_termsim(gse_enrich))
+                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_treeplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_emapplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(upsetplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_upsetplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_pmcplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes" && pmc_plots == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_pmcplot.pdf"),width=15, height=15)
                         .rgse_safe_plot(ridgeplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_BP_ridgeplot.pdf"),width=15, height=15)
                         if(cluster_enrich=="yes"){
                           clusters <- findPathClusters(df)
@@ -885,7 +889,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_fgsea_BP"))
               })
               tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                          minGSSize = minGS,
                                          maxGSSize = maxGS,
@@ -907,10 +911,11 @@ process_file <- function(file){
                         .rgse_safe_plot(dotplot(gse_enrich, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_dotplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(cnetplot(gse_enrich,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_cnetplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(heatplot(gse_enrich, showCategory=20,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_heatplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_treeplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_emapplot.pdf"),width=15, height=15)
+                        delayedAssign(".termsim", pairwise_termsim(gse_enrich))
+                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_treeplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_emapplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(upsetplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_upsetplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_pmcplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes" && pmc_plots == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_pmcplot.pdf"),width=15, height=15)
                         .rgse_safe_plot(ridgeplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_MF_ridgeplot.pdf"),width=15, height=15)
                         if(cluster_enrich=="yes"){
                           clusters <- findPathClusters(df)
@@ -924,7 +929,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_fgsea_MF"))
               })
               tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                          minGSSize = minGS,
                                          maxGSSize = maxGS,
@@ -946,10 +951,11 @@ process_file <- function(file){
                         .rgse_safe_plot(dotplot(gse_enrich, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_dotplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(cnetplot(gse_enrich,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_cnetplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(heatplot(gse_enrich, showCategory=20,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_heatplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_treeplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_emapplot.pdf"),width=15, height=15)
+                        delayedAssign(".termsim", pairwise_termsim(gse_enrich))
+                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_treeplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_emapplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(upsetplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_upsetplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_pmcplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes" && pmc_plots == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_pmcplot.pdf"),width=15, height=15)
                         .rgse_safe_plot(ridgeplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_fgsea_CC_ridgeplot.pdf"),width=15, height=15)
                         if(cluster_enrich=="yes"){
                           clusters <- findPathClusters(df)
@@ -963,7 +969,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_fgsea_CC"))
               })
               if (all_analyses == "yes") tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                          minGSSize = minGS,
                                          maxGSSize = maxGS,
@@ -993,7 +999,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_DOSE"))
               })
               if (all_analyses == "yes") tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                         minGSSize = minGS,
                                         maxGSSize = maxGS,
@@ -1015,10 +1021,11 @@ process_file <- function(file){
                         .rgse_safe_plot(dotplot(gse_enrich, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_dotplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(cnetplot(gse_enrich,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_cnetplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(heatplot(gse_enrich, showCategory=20,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_heatplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_treeplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_emapplot.pdf"),width=15, height=15)
+                        delayedAssign(".termsim", pairwise_termsim(gse_enrich))
+                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_treeplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_emapplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(upsetplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_upsetplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_pmcplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes" && pmc_plots == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_pmcplot.pdf"),width=15, height=15)
                         .rgse_safe_plot(ridgeplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_BP_ridgeplot.pdf"),width=15, height=15)
                         if(cluster_enrich=="yes"){
                           clusters <- findPathClusters(df)
@@ -1032,7 +1039,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_DOSE_BP"))
               })
               if (all_analyses == "yes") tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                         minGSSize = minGS,
                                         maxGSSize = maxGS,
@@ -1054,10 +1061,11 @@ process_file <- function(file){
                         .rgse_safe_plot(dotplot(gse_enrich, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_dotplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(cnetplot(gse_enrich,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_cnetplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(heatplot(gse_enrich, showCategory=20,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_heatplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_treeplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_emapplot.pdf"),width=15, height=15)
+                        delayedAssign(".termsim", pairwise_termsim(gse_enrich))
+                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_treeplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_emapplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(upsetplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_upsetplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_pmcplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes" && pmc_plots == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_pmcplot.pdf"),width=15, height=15)
                         .rgse_safe_plot(ridgeplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_MF_ridgeplot.pdf"),width=15, height=15)
                         if(cluster_enrich=="yes"){
                           clusters <- findPathClusters(df)
@@ -1071,7 +1079,7 @@ process_file <- function(file){
                         .rgse_write_fail(e, paste0("GO_GSEA_",f,"_",i,"_DOSE_MF"))
               })
               if (all_analyses == "yes") tryCatch({
-                        gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                        gse_enrich <- c()
                         set.seed(123); gse_enrich <- suppressMessages(gseGO(geneList=b,
                                         minGSSize = minGS,
                                         maxGSSize = maxGS,
@@ -1093,10 +1101,11 @@ process_file <- function(file){
                         .rgse_safe_plot(dotplot(gse_enrich, showCategory=20), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_dotplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(cnetplot(gse_enrich,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_cnetplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(heatplot(gse_enrich, showCategory=20,foldChange=b), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_heatplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_treeplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(pairwise_termsim(gse_enrich)), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_emapplot.pdf"),width=15, height=15)
+                        delayedAssign(".termsim", pairwise_termsim(gse_enrich))
+                        if (all_analyses == "yes") .rgse_safe_plot(treeplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_treeplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes") .rgse_safe_plot(emapplot(.termsim), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_emapplot.pdf"),width=15, height=15)
                         if (all_analyses == "yes") .rgse_safe_plot(upsetplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_upsetplot.pdf"),width=15, height=15)
-                        if (all_analyses == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_pmcplot.pdf"),width=15, height=15)
+                        if (all_analyses == "yes" && pmc_plots == "yes") .rgse_safe_plot(pmcplot(gse_enrich@result$Description[1:10], 2010:as.integer(format(Sys.Date(), "%Y"))), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_pmcplot.pdf"),width=15, height=15)
                         .rgse_safe_plot(ridgeplot(gse_enrich), filename = paste0(getwd(),"/go_figs/","GO_GSEA_",f,"_",i,"_DOSE_CC_ridgeplot.pdf"),width=15, height=15)
                         if(cluster_enrich=="yes"){
                           clusters <- findPathClusters(df)
@@ -1401,7 +1410,7 @@ process_file <- function(file){
                   b <- sort(unlist(genes_of_interest[f]),decreasing=T); names(b) <- convert_ids(gsub(paste0(f,"."),"",names(b)),mode); b <- b[!is.na(names(b)) & nzchar(names(b)) & !duplicated(names(b))]
                   b <- b[names(b) %in% entrez_ids_keys$SYMBOL]; names(b) <- entrez_ids_keys$ENTREZID[match(names(b),entrez_ids_keys$SYMBOL)]
                   tryCatch({
-                    gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                    gse_enrich <- c()
                     set.seed(123); gse_enrich <- suppressMessages(gsePathway(geneList=b,                                                         
                                                          minGSSize = minGS,
                                                          maxGSSize = maxGS,
@@ -1430,7 +1439,7 @@ process_file <- function(file){
                     .rgse_write_fail(e, paste0("REACT_GSEA_",f,"_",i,"_fgsea"))
                   })
                   if (all_analyses == "yes") tryCatch({
-                    gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                    gse_enrich <- c()
                     set.seed(123); gse_enrich <- suppressMessages(gsePathway(geneList=b,
                                                          minGSSize = minGS,
                                                          maxGSSize = maxGS,
@@ -1468,7 +1477,7 @@ process_file <- function(file){
                   print(paste0("Processing ",file,"_",name_internal,"... Over-representation analyses for human databases (DO, NCG and DGN)"))
                   if (ora_unit) {
                   tryCatch({
-                    ego <- c(); Sys.sleep(sample(1:5, size = 1))
+                    ego <- c()
                     ego <- enrichDO(gene          = entrez_ids,
                                     ont           = "DO",
                                     universe = universe_2,
@@ -1484,7 +1493,7 @@ process_file <- function(file){
                     .rgse_write_fail(e, paste0("DO_overrepresentation_test_",i,"_",geneset,"_DO"))
                   })
                   tryCatch({
-                    ego <- c(); Sys.sleep(sample(1:5, size = 1))
+                    ego <- c()
                     ego <- enrichDO(gene          = entrez_ids,
                                     ont           = "DOLite",
                                     universe = universe_2,
@@ -1500,7 +1509,7 @@ process_file <- function(file){
                     .rgse_write_fail(e, paste0("DO_overrepresentation_test_",i,"_",geneset,"_DOLite"))
                   })
                   tryCatch({
-                      ego <- c(); Sys.sleep(sample(1:5, size = 1))  
+                      ego <- c()  
                       ego <- enrichNCG(gene          = entrez_ids,
                                        pAdjustMethod = i,
                                        universe = universe_2,
@@ -1515,7 +1524,7 @@ process_file <- function(file){
                     .rgse_write_fail(e, paste0("NGC_overrepresentation_test_",i,"_",geneset,""))
                   })
                   tryCatch({
-                      ego <- c(); Sys.sleep(sample(1:5, size = 1))  
+                      ego <- c()  
                       ego <- enrichDGN(gene          = entrez_ids,
                                        pAdjustMethod = i,
                                        universe = universe_2,
@@ -1537,7 +1546,7 @@ process_file <- function(file){
                     b <- sort(unlist(genes_of_interest[f]),decreasing=T); names(b) <- convert_ids(gsub(paste0(f,"."),"",names(b)),mode); b <- b[!is.na(names(b)) & nzchar(names(b)) & !duplicated(names(b))]
                     b <- b[names(b) %in% entrez_ids_keys$SYMBOL]; names(b) <- entrez_ids_keys$ENTREZID[match(names(b),entrez_ids_keys$SYMBOL)]
                     tryCatch({
-                          gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))
+                          gse_enrich <- c()
                           set.seed(123); gse_enrich <- suppressMessages(gseDO(geneList= b,
                                                                     minGSSize = minGS,
                                                                     maxGSSize = maxGS,
@@ -1549,7 +1558,7 @@ process_file <- function(file){
                       .rgse_write_fail(e, paste0("DO_GSEA_",f,"_",i,"_fgsea"))
                     })
                     tryCatch({
-                          gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))  
+                          gse_enrich <- c()  
                           set.seed(123); gse_enrich <- suppressMessages(gseDO(geneList= b,
                                                                     minGSSize = minGS,
                                                                     maxGSSize = maxGS,
@@ -1563,7 +1572,7 @@ process_file <- function(file){
                     })
                     
                     tryCatch({
-                          gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))  
+                          gse_enrich <- c()  
                           set.seed(123); gse_enrich <- suppressMessages(gseNCG(geneList= b,
                                                                minGSSize = minGS,
                                                                maxGSSize = maxGS,
@@ -1575,7 +1584,7 @@ process_file <- function(file){
                       .rgse_write_fail(e, paste0("NCG_GSEA_",f,"_",i,"_fgsea"))
                     })
                     tryCatch({
-                          gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))  
+                          gse_enrich <- c()  
                           set.seed(123); gse_enrich <- suppressMessages(gseNCG(geneList= b,
                                                                minGSSize = minGS,
                                                                maxGSSize = maxGS,
@@ -1589,7 +1598,7 @@ process_file <- function(file){
                     })
                     
                     tryCatch({
-                          gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))  
+                          gse_enrich <- c()  
                           set.seed(123); gse_enrich <- suppressMessages(gseDGN(geneList= b,
                                                                 minGSSize = minGS,
                                                                 maxGSSize = maxGS,
@@ -1601,7 +1610,7 @@ process_file <- function(file){
                       .rgse_write_fail(e, paste0("DGN_GSEA_",f,"_",i,"_fgsea"))
                     })
                     tryCatch({
-                          gse_enrich <- c(); Sys.sleep(sample(1:5, size = 1))  
+                          gse_enrich <- c()  
                           set.seed(123); gse_enrich <- suppressMessages(gseDGN(geneList= b,
                                                                 minGSSize = minGS,
                                                                 maxGSSize = maxGS,
@@ -1622,10 +1631,14 @@ process_file <- function(file){
     if (all_analyses == "yes" || gsea_default == "yes") .rgse_units <- c(.rgse_units, "ranked")
     .rgse_gsea_unit <- "ranked"
     .rgse_inner_cores <- max(1, floor(cores_2 / max(1, length(.rgse_units))))
+    .react_graphite <- if (is.na(.org_info$graphite) || !any(.rgse_units != "ranked")) character(0) else tryCatch(names(graphite::pathways(.org_info$graphite, "reactome")), error = function(e) character(0))
+    .react_claims <- file.path(tempdir(), "rgse_reactome_drawn", basename)
+    unlink(.react_claims, recursive = TRUE)
     unlink(c(list.files(path2, pattern = "^plots_not_drawn\\.txt$", recursive = TRUE, full.names = TRUE), file.path(path2, "reactome_paths_snapshots", "not_in_graphite.txt")))
     mclapply(
       mc.cores = min(cores_2, max(1, length(.rgse_units))),
-      X = .rgse_units,
+      mc.preschedule = FALSE,
+      X = c(intersect("ranked", .rgse_units), setdiff(.rgse_units, "ranked")),
       FUN = process_file_within
     )
     for (.pnd in list.files(path2, pattern = "^plots_not_drawn\\.txt$", recursive = TRUE, full.names = TRUE)) writeLines(sort(readLines(.pnd, warn = FALSE, encoding = "UTF-8"), method = "radix"), .pnd, useBytes = TRUE)

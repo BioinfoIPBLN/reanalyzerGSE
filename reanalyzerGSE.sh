@@ -2609,6 +2609,14 @@ if run_step step6; then
 	if [ "$_cp_cores" -lt 1 ] 2>/dev/null; then _cp_cores=1; fi
 	enrich_jobs=$(( cores / _cp_cores ))
 	if [ "$enrich_jobs" -lt 1 ]; then enrich_jobs=1; fi
+	_cp_workers() {
+		local n=$1 c=$enrich_jobs w
+		if ! [ "$n" -ge 1 ] 2>/dev/null; then n=1; fi
+		if [ "$n" -lt "$c" ]; then c=$n; fi
+		w=$(( cores / c ))
+		if [ "$w" -lt "$_cp_cores" ]; then w=$_cp_cores; fi
+		echo "$w"
+	}
 	for index in "${!array[@]}"; do
 		restore_final_results_dir $index
 		if [ ! -d "$output_folder/$name/final_results_reanalysis$index/DGE/" ]; then
@@ -2683,7 +2691,9 @@ if run_step step6; then
 				if [ "$deg_count" -gt 0 ] || [[ "$clusterProfiler_full" == "yes" ]] || [[ "$clusterProfiler_gsea" == "yes" ]]; then
 					echo -e "\nSTEP 6b: Performing clusterProfiler execution...\nCurrent date/time: $(date)\n"
 					_log_step "Step_6b_clusterProfiler" "start"
-					ls | egrep "^DGE_analysis_comp[0-9]+.txt$" | parallel --joblog R_clusterProfiler_analyses_parallel_log_parallel.txt -j $enrich_jobs --max-args 1 "R_clusterProfiler_analyses_parallel.R $PWD $organism "$clusterProfiler_cores" $clusterProfiler_method $clusterProfiler_full $aPEAR_execution '^{}$' $clusterProfiler_universe $clusterProfiler_minGSSize $clusterProfiler_maxGSSize $clusterProfiler_gsea &> clusterProfiler_{}_funct_enrichment.log"
+					cp_workers=$(_cp_workers "$(ls | egrep -c '^DGE_analysis_comp[0-9]+.txt$')")
+					echo "clusterProfiler: up to $enrich_jobs comparisons at a time, $cp_workers gene lists at a time within each"
+					ls | egrep "^DGE_analysis_comp[0-9]+.txt$" | parallel --joblog R_clusterProfiler_analyses_parallel_log_parallel.txt -j $enrich_jobs --max-args 1 "R_clusterProfiler_analyses_parallel.R $PWD $organism "$cp_workers" $clusterProfiler_method $clusterProfiler_full $aPEAR_execution '^{}$' $clusterProfiler_universe $clusterProfiler_minGSSize $clusterProfiler_maxGSSize $clusterProfiler_gsea $clusterProfiler_pmcplot $clusterProfiler_GO_description &> clusterProfiler_{}_funct_enrichment.log"
 					_log_step "Step_6b_clusterProfiler" "end"
 					echo -e "\nSTEP 6b: DONE\nCurrent date/time: $(date)\n"
 				else
@@ -2697,7 +2707,8 @@ if run_step step6; then
 					echo -e "\nSTEP 6c: DONE\nCurrent date/time: $(date)\n"
 					if [[ "$time_course" == "yes" ]]; then
 						cd $output_folder/$name/final_results_reanalysis$index/time_course_analyses
-						ls | egrep "^DGE_limma_timecourse.*.txt$" | parallel --joblog R_clusterProfiler_analyses_parallel_log_parallel.txt -j $enrich_jobs --max-args 1 "R_clusterProfiler_analyses_parallel.R $PWD $organism "$clusterProfiler_cores" $clusterProfiler_method $clusterProfiler_full $aPEAR_execution '^{}$' $clusterProfiler_universe $clusterProfiler_minGSSize $clusterProfiler_maxGSSize $clusterProfiler_gsea &> clusterProfiler_{}_funct_enrichment.log"
+						cp_workers=$(_cp_workers "$(ls | egrep -c '^DGE_limma_timecourse.*.txt$')")
+						ls | egrep "^DGE_limma_timecourse.*.txt$" | parallel --joblog R_clusterProfiler_analyses_parallel_log_parallel.txt -j $enrich_jobs --max-args 1 "R_clusterProfiler_analyses_parallel.R $PWD $organism "$cp_workers" $clusterProfiler_method $clusterProfiler_full $aPEAR_execution '^{}$' $clusterProfiler_universe $clusterProfiler_minGSSize $clusterProfiler_maxGSSize $clusterProfiler_gsea $clusterProfiler_pmcplot $clusterProfiler_GO_description &> clusterProfiler_{}_funct_enrichment.log"
 						ls | egrep "^DGE_limma_timecourse.*.txt$" | parallel --joblog R_autoGO_panther_analyses_parallel_log_parallel.txt -j $enrich_jobs --max-args 1 "R_autoGO_panther_analyses_parallel.R $output_folder/$name/final_results_reanalysis$index $organism "$clusterProfiler_cores" $databases_function {} $panther_method $auto_panther_log &> autoGO_panther_{}_funct_enrichment.log"
 					fi
 				fi
@@ -2782,7 +2793,7 @@ if run_step step6; then
 			        if [ -f "$ff" ]; then
 			            echo "  Retrying clusterProfiler for $ff ..."
 			            rm -rf $(echo $ff | sed 's/.txt$//')_funct_enrich_clusterProfiler
-			            R_clusterProfiler_analyses_parallel.R $PWD $organism "$clusterProfiler_cores" $clusterProfiler_method $clusterProfiler_full $aPEAR_execution "^${ff}$" $clusterProfiler_universe $clusterProfiler_minGSSize $clusterProfiler_maxGSSize $clusterProfiler_gsea &> clusterProfiler_${ff}_funct_enrichment_retry.log
+			            R_clusterProfiler_analyses_parallel.R $PWD $organism "$clusterProfiler_cores" $clusterProfiler_method $clusterProfiler_full $aPEAR_execution "^${ff}$" $clusterProfiler_universe $clusterProfiler_minGSSize $clusterProfiler_maxGSSize $clusterProfiler_gsea $clusterProfiler_pmcplot $clusterProfiler_GO_description &> clusterProfiler_${ff}_funct_enrichment_retry.log
 			        fi
 			    done
 			    failed_ago=$(grep -lE "$enrich_err_re" autoGO_panther_*_funct_enrichment.log 2>/dev/null | sed 's/autoGO_panther_//g;s/_funct_enrichment.log//g' | sort | uniq)
