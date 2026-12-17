@@ -97,6 +97,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -oda | -ortho_detection_args # Args passed verbatim to scripts/ortho_human.py (default '--sensitivity-mode fast'). Options: '--eval 1E-5', '--sensitivity-mode fast|mid-sensitive|sensitive|more-sensitive|very-sensitive|ultra-sensitive', '--min-identity N' (drop pairs below N% identity), '--force' (re-run the search instead of reusing cached pairs), '--keep-work' (keep the BLAST/DIAMOND databases)
 	        -enc | -encode_regulatory # Whether to look the DEGs up in ENCODE ('yes' or 'no', by default). For each comparison the strongest DEGs (or their human orthologs when the organism is not human, which then requires '-od') are queried against the ENCODE-rE2G element-gene links to list their candidate regulatory regions, and against ENCODE TF ChIP-seq to list the transcription factors binding those regions. A TF whose own encoding gene (or its ortholog) is itself a DEG in the same comparison is flagged in the TF_is_DEG column. Needs outbound access to www.encodeproject.org. Results land in <results>/DGE/encode/
 	        -enca | -encode_args # Args passed verbatim to scripts/encode_regulatory.py (default '--genes-per-sense 25 --biosample K562'). Options: '--biosample TERM[,TERM]' (ENCODE biosample term name(s) whose rE2G predictions to use), '--re2g-accession ENCSRxxxxxx[,...]' (use these annotations instead), '--re2g-file ENCFFxxxxxx', '--genes-per-sense N' (top N DEGs per direction, ranked by FDR), '--fdr F', '--max-elements-per-gene N', '--max-regions N' (hard cap on the ENCODE region searches, which dominate the runtime), '--extra-assays \"DNase-seq,ATAC-seq,Histone ChIP-seq\"' (empty string for TF ChIP-seq only), '--pause S', '--list-biosamples' (print the rE2G biosamples available and exit)
+	        -tfa | -tf_activity # Whether to infer the activity of the transcription factors in each comparison ('yes' or 'no', by default). decoupleR's univariate linear model scores each TF of CollecTRI (signed TF-target interactions from OmniPath) from the expression changes of its targets, using the sign of the log2FC and the p-value of each gene (the log2FC for comparisons without a test). A positive score means the TF is more active in the first condition of the comparison. Human, mouse and rat use their own CollecTRI regulons; other organisms need their human orthologs (-od with -faa) and are scored with the human regulons. Needs outbound access to OmniPath the first time; the network is kept in reads_study_info/collectri_cache/ of the project and reused. Not available in small RNA mode. Results in final_results_reanalysis*/DGE/tf_activity/ and in the HTML report
 
 	        #### Processing parameters:
 	        -s | -strand # Strandness of the library ('yes, 'no', 'reverse'). If not provided and '-t' used, this would be predicted by salmon. Please use this parameter if prediction not correct, see explanations in for example in bit.ly/strandness0 and bit.ly/strandness
@@ -320,6 +321,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 		-oda | -ortho_detection_args) ortho_detection_args=${arguments[index]} ;;
 		-enc | -encode_regulatory) encode_regulatory=${arguments[index]} ;;
 		-enca | -encode_args) encode_args=${arguments[index]} ;;
+		-tfa | -tf_activity) tf_activity=${arguments[index]} ;;
 		-Lep | -llm_endpoint) llm_endpoint=${arguments[index]} ;;
 		-Lm | -llm_model) llm_model=${arguments[index]} ;;
 		-Lk | -llm_api_key) llm_api_key=${arguments[index]} ;;
@@ -1000,6 +1002,13 @@ if [ "$ortho_detection" != "no" ]; then
 	echo -e "\northo_detection=$ortho_detection (proteome: $proteome_faa, args: $ortho_detection_args)\n"
 fi
 if [ "$encode_regulatory" != "no" ]; then echo -e "\nencode_regulatory=$encode_regulatory (args: $encode_args)\n"; fi
+if [ -z "$tf_activity" ]; then
+	tf_activity="no"
+fi
+case "$tf_activity" in
+	yes|no) : ;;
+	*) echo "Error: -tfa/-tf_activity must be 'yes' or 'no'. You provided: $tf_activity"; exit 1 ;;
+esac
 if [ -z "$rrna_qc_databases" ]; then
 	rrna_qc_databases=""
 fi

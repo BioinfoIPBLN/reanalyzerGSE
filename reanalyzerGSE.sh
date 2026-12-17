@@ -3151,6 +3151,29 @@ _log_step "Step_7_Annotation" "start"
 			fi
 		fi
 
+		### Transcription factor activity of each comparison:
+		tf_dge_dir="$output_folder/$name/final_results_reanalysis$index/DGE"
+		tf_out="$tf_dge_dir/tf_activity"
+		rm -rf "${tf_out:?}"
+		if [ "$tf_activity" == "yes" ] && [ "$small_rna" == "yes" ]; then
+			[ "$index" = 0 ] && echo -e "\nNOTE: the transcription factor activity is not available in small RNA mode."
+		elif [ "$tf_activity" == "yes" ] && [ -d "$tf_dge_dir" ]; then
+			echo -e "\nInferring the transcription factor activity of each comparison (CollecTRI, decoupleR; organism: $organism)..."
+			mkdir -p "$tf_out"
+			tf_ortho=""
+			[ "$organism_is_human" != "yes" ] && [ -f "$ortho_map" ] && tf_ortho="$ortho_map"
+			R_tf_activity.R "$tf_dge_dir" "$organism" "$tf_out" "$output_folder/$name/reads_study_info/collectri_cache" "$tf_ortho" &> "$tf_out/tf_activity.log"
+			tf_status=$(sed -n 's/^status=//p' "$tf_out/tf_activity_info.txt" 2>/dev/null)
+			if [ "$tf_status" == "done" ]; then
+				echo "Done: $(awk -F'\t' 'NR > 1 { h += $7; l += $8 } END { print h + 0 " TF score(s) higher and " l + 0 " lower" }' "$tf_out/tf_activity_summary.tsv") at FDR < 0.05 over the comparisons, see $tf_out"
+			elif [ "$tf_status" == "skipped" ]; then
+				echo "Skipped: $(sed -n 's/^message=//p' "$tf_out/tf_activity_info.txt")"
+			else
+				echo -e "\033[1;33mWARNING:\033[0m the transcription factor activity failed, see $tf_out/tf_activity.log"
+				grep -hE "Execution halted|Error in |Error: |no package called" "$tf_out/tf_activity.log" 2>/dev/null | head -4 | sed 's/^/      /'
+			fi
+		fi
+
 		### Bibliographic context for the top DEGs:
 		lit_dge_dir="$output_folder/$name/final_results_reanalysis$index/DGE"
 		lit_out="$lit_dge_dir/literature"

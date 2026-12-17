@@ -62,9 +62,9 @@ This is only valid because every group is quantified with the **same annotation*
 
 Two caveats. Genome groups require a single annotation and are incompatible with `-ri` and with the kallisto aligner. And if the genome group turns out to be perfectly confounded with the experimental design (no condition present in more than one group), the pipeline warns: in that situation the merged differential expression cannot separate the biological effect from the reference/mapping effect, and only within-group comparisons are interpretable.
 
-### Human orthologs and regulatory context from ENCODE
+### Human orthologs, regulatory context from ENCODE, and transcription factor activity
 
-Three optional steps run after the DEG tables are annotated, and are off by default.
+These optional steps run after the DEG tables are annotated, and are off by default.
 
 `-faa`/`proteome_faa` takes the protein FASTA of the analysed organism. `-od`/`ortho_detection` then detects the **human orthologs** of those proteins, taking one of the values of the `ortho_detection` parameter of `orthologr::orthologs()`: `DIAMOND_RBH`, `DIAMOND_BH`, `RBH` or `BH` (`no` by default). The DIAMOND methods are the practical choice on a whole proteome; `RBH`/`BH` are the same logic on BLAST+ and are much slower. The human reference proteome is downloaded once from UniProt unless `-odH`/`ortho_human_proteome` points at one. This step is skipped when the organism already is _Homo sapiens_.
 
@@ -76,6 +76,8 @@ Three optional steps run after the DEG tables are annotated, and are off by defa
 ```
 
 Pick a biosample close to your tissue: `encode_regulatory.py --list-biosamples` prints the ENCODE rE2G biosamples available. One HTTP round trip per genomic region dominates the runtime, so the number of regions is capped (`--max-regions`) and every region is cached, meaning a re-run only fetches what is new. Results land in `<results>/orthologs_human/` and `<results>/DGE/encode/`, and get their own section in the final report.
+
+`-tfa`/`tf_activity` (`yes`; `no` by default) infers the **activity of the transcription factors** in each comparison: decoupleR's univariate linear model scores each TF of [CollecTRI](https://github.com/saezlab/CollecTRI) (signed TF-target interactions from OmniPath) from the expression changes of its targets, so a TF can come out more active in one condition even when its own expression does not change. Human, mouse and rat use their own regulons; other organisms are scored with the human regulons through the orthologs of `-od`. The network is downloaded once into `reads_study_info/collectri_cache/`; the results are in `DGE/tf_activity/` and in a section of the report.
 
 ### Studies in ENA/SRA but not in GEO
 

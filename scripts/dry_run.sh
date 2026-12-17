@@ -180,6 +180,15 @@ elif [ "$small_rna" == "yes" ]; then
 else
 	echo "  functional enrichment: ORA (GO, KEGG, Reactome), GSEA $clusterProfiler_gsea, extended analyses $clusterProfiler_full, autoGO/Panther for human and mouse; report images: $report_images"
 fi
+if [ "$tf_activity" == "yes" ] && [ "$small_rna" != "yes" ]; then
+	tf_org="${organism_argument:-$organism}"
+	case "$(echo "$tf_org" | tr '_' ' ' | tr '[:upper:]' '[:lower:]')" in
+		"") echo "  transcription factor activity: CollecTRI regulons of the organism found at run time (human, mouse or rat; others through the -od orthologs), decoupleR" ;;
+		"homo sapiens"|"mus musculus"|"rattus norvegicus"|human|mouse|rat) echo "  transcription factor activity: CollecTRI regulons of $tf_org, decoupleR" ;;
+		*) if [ "$ortho_detection" != "no" ]; then echo "  transcription factor activity: human CollecTRI regulons through the -od orthologs, decoupleR"
+		   else dry_warn "tf_activity: CollecTRI has the regulons of human, mouse and rat only, so '$tf_org' needs -od/-ortho_detection with -faa; without it the step is skipped"; fi ;;
+	esac
+fi
 [ "$expression_level_enrichment" != "no" ] && [ "$small_rna" != "yes" ] && echo "  enrichment by expression level: $expression_level_enrichment$( [ "$expression_level_enrichment" == "auto" ] && echo " (only without DEGs)" )"
 echo "  network analyses: $network_analyses; time course: $time_course; splicing: ${splicing_option:-no}; exploreDE file: $exploreDE; novel miRNAs: $mirna_novel"
 echo "  resources: $cores cores, $number_parallel samples in parallel, $memory_max bytes of RAM, TMPDIR ${TMPDIR_arg:-inside the output folder}"

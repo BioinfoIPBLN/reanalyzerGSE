@@ -1083,6 +1083,94 @@ ELPY
 )
 
 
+######### Transcription factor activity section (R_tf_activity.R wrote DGE/tf_activity/ when -tf_activity ran). Stays empty otherwise.
+tf_section_rst=$(python3 - "$path/$final_dir_name/DGE/tf_activity" "$final_dir_name" <<'TFPY'
+import csv, os, re, sys
+
+d, final_dir = sys.argv[1], sys.argv[2]
+info_file = os.path.join(d, "tf_activity_info.txt")
+if not os.path.isfile(info_file):
+    sys.exit(0)
+info = dict(l.rstrip("\n").split("=", 1) for l in open(info_file, encoding="utf-8", errors="replace") if "=" in l)
+
+
+def esc(s):
+    s = str(s).replace("\\", "\\\\")
+    for c in "*`|":
+        s = s.replace(c, "\\" + c)
+    return re.sub(r"_(?=\s|$|[,.;:)\]])", r"\\_", s)
+
+
+def num(x, default=1.0):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
+print("\n\nTranscription factor activity\n" + "-" * 84)
+if info.get("status") != "done":
+    print("\nThe transcription factor activity was requested but not inferred: "
+          + esc(info.get("message", "see DGE/tf_activity/tf_activity.log.")))
+    print("\n.. index:: TF activity")
+    sys.exit(0)
+
+orth = (" The genes were mapped to their human orthologs (``orthologs_human/gene_to_human.tsv``) and scored with the human regulons."
+        if info.get("mapping") == "human_orthologs" else "")
+print(f"The activity of each transcription factor (TF) is inferred from the expression changes of its targets in CollecTRI "
+      f"({info.get('network_interactions', '?')} signed TF-target interactions of {info.get('network_tfs', '?')} TFs, {esc(info.get('network_organism', ''))}, "
+      f"retrieved from OmniPath on {info.get('network_date', '?')}), with the univariate linear model of decoupleR. "
+      f"{info.get('genes_in_network', '?')} of the {info.get('genes', '?')} genes of the comparisons are targets in it.{orth}")
+print("\nThe gene statistic is the sign of the log2FC times the normal quantile of its p-value (the log2FC for a comparison without a test). "
+      "A positive score means that the targets change as the TF's regulation predicts for a TF more active in the first condition of the comparison "
+      "(the positive log2FC side), and a negative score, less active. "
+      f"TFs with fewer than {info.get('minsize', '5')} measured targets are not tested; the p-values are adjusted within each comparison. "
+      "The score reflects the targets, not the expression of the TF itself, and it rests on the regulons curated mostly from human and mouse studies.")
+
+summary = list(csv.DictReader(open(os.path.join(d, "tf_activity_summary.tsv"), encoding="utf-8"), delimiter="\t"))
+print("\n.. list-table::\n   :header-rows: 1\n")
+print("   * - Comparison\n     - Genes scored\n     - TFs tested\n     - Higher (FDR < 0.05)\n     - Lower (FDR < 0.05)")
+for r in summary:
+    ok = r["Status"] == "ok"
+    print(f"   * - {esc(r['Comparison'])}: {esc(r['Label'] or '')}")
+    print(f"     - {r['Genes'] if ok else esc(r['Status'])}")
+    for k in ("TFs_tested", "TFs_higher", "TFs_lower"):
+        print(f"     - {r[k] if ok else chr(92) + '-'}")
+
+if os.path.isfile(os.path.join(d, "tf_activity_heatmap.png")):
+    print(f"\n.. figure:: ../{final_dir}/DGE/tf_activity/tf_activity_heatmap.png\n   :width: 700px\n\n"
+          "   Scores of the TFs with FDR < 0.05 in any comparison (red: more active in the first condition; * FDR < 0.05).")
+
+for r in summary:
+    comp = r["Comparison"]
+    f = os.path.join(d, f"tf_activity_{comp}.tsv")
+    if r["Status"] != "ok" or not os.path.isfile(f):
+        continue
+    rows = list(csv.DictReader(open(f, encoding="utf-8"), delimiter="\t"))
+    print("\n.. container:: rgse-fold rgse-fold-closed\n")
+    print(f"   **{esc(comp)}: {esc(r['Label'] or '')}**: the 10 TFs with the lowest FDR in each direction ({esc(r['Statistic'])}).\n")
+    if os.path.isfile(os.path.join(d, f"tf_activity_{comp}.png")):
+        print(f"   .. figure:: ../{final_dir}/DGE/tf_activity/tf_activity_{comp}.png\n      :width: 650px\n")
+    for direction, word in (("higher", "More active"), ("lower", "Less active")):
+        sel = sorted((x for x in rows if x["direction"] == direction), key=lambda x: (num(x["FDR"]), -abs(num(x["score"], 0))))[:10]
+        if not sel:
+            continue
+        print(f"   {word} in the first condition:\n")
+        print("   .. list-table::\n      :header-rows: 1\n")
+        print("      * - TF\n        - Score\n        - FDR\n        - Targets\n        - Top targets (log2FC)")
+        for x in sel:
+            print(f"      * - {esc(x['TF'])}\n        - {num(x['score'], 0):.2f}\n        - {num(x['FDR']):.2g}\n        - {x['targets_measured']}\n        - {esc(x['top_targets']) or chr(92) + '-'}")
+        print()
+    print(f"   Every TF tested: `tf_activity_{comp}.tsv <DGE/tf_activity/tf_activity_{comp}.tsv>`__.")
+
+print("\nFull tables: `tf_activity_summary.tsv <DGE/tf_activity/tf_activity_summary.tsv>`__, `tf_activity_all.tsv <DGE/tf_activity/tf_activity_all.tsv>`__ "
+      "(every TF of every comparison), `tf_activity_score_matrix.tsv <DGE/tf_activity/tf_activity_score_matrix.tsv>`__; "
+      "bar plots of every comparison: `tf_activity_barplots.pdf <DGE/tf_activity/tf_activity_barplots.pdf>`__.")
+print("\n.. index:: TF activity")
+TFPY
+)
+
+
 ######### Venn diagrams section (R_process_reanalyzer_GSE.R tarred them into DGE/venn_diagrams.tar).
 ######### Images are shown only when there are few; the archive is always linked.
 venn_section_rst=""
@@ -1330,6 +1418,7 @@ $(capping_notes_rst "$path/$final_dir_name/DGE/analysis_capping_notes.txt")
 $exprlevel_section_rst
 $lit_section_rst
 $enc_section_rst
+$tf_section_rst
 
 
 

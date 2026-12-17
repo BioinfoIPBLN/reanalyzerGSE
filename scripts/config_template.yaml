@@ -135,6 +135,11 @@ encode_regulatory: "no"                # Look the DEGs up in ENCODE ('yes' or 'n
                                        # its ortholog) is itself a DEG in the same comparison is flagged in the
                                        # TF_is_DEG column. Needs outbound access to www.encodeproject.org.
                                        # Results in <results>/DGE/encode/ plus a report section.
+tf_activity: "no"                      # Infer the activity of the transcription factors in each comparison ('yes' or 'no'):
+                                       # decoupleR scores each TF of CollecTRI from the expression changes of its targets.
+                                       # Human, mouse and rat use their own regulons; other organisms need ortho_detection
+                                       # above. Needs access to OmniPath once (cached in reads_study_info/collectri_cache/).
+                                       # Results in <results>/DGE/tf_activity/ plus a report section.
 encode_args: "--genes-per-sense 25 --biosample K562"   # Args passed to encode_regulatory.py:
                                        #   --biosample TERM[,TERM]     ENCODE biosample term name(s) whose rE2G
                                        #                               predictions to use; pick one close to your
