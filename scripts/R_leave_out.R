@@ -138,7 +138,7 @@ qc_pdf <- function(obj, file, left_out, kind) {
   if (ncol(obj) >= 3) rgse_qc_mds_pages(lc0, lc, tg, cols)
   rgse_qc_pca_pages(lc, tg, cols)
   if (ncol(obj) >= 3) {
-    rgse_qc_dendrogram_pages(obj, paste0(study_label, " without ", left_out), cols)
+    rgse_qc_dendrogram_pages(obj, paste0(study_label, " without ", left_out), cols, tg$Name)
   } else {
     plot.new()
     text(0.5, 0.5, "MDS-PCoA and hierarchical clustering need at least 3 samples", cex = 0.9)

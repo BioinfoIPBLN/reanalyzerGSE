@@ -120,11 +120,6 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   group <- x$samples$group
   col.group <- rgse_qc_group_colours(group, colnames(x$counts))
   sample_names_for_col <- names(col.group)
-  leaf_colours <- function(hc) {
-    cols <- unname(col.group[hc$labels[hc$order]])
-    cols[is.na(cols)] <- "black"
-    cols
-  }
 
 ### QC figures:
   tables_dir <- file.path(output_dir, "QC_and_others", if (label2 == "norm") "tables" else paste0("tables_", label2))
@@ -143,7 +138,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     cat(paste0("\n[split_sections] Generating per-section PDFs in: ", sections_dir, "\n"))
   } else {
     cat("\nFinal QC PDF:"); print(paste0(output_dir,"/QC_and_others/",label,"_",label2,"_QC.pdf"))
-    pdf(paste0(output_dir,"/QC_and_others/",label,"_",label2,"_QC.pdf"),paper="A4")
+    rgse_qc_open_pdf(paste0(output_dir,"/QC_and_others/",label,"_",label2,"_QC.pdf"))
   }
 
   current_sec_name <- ""
@@ -156,19 +151,19 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     if (dev.cur() > 1) dev.off()
     current_sec_name <<- sec_name
     sec_file <- file.path(sections_dir, paste0(sec_name, ".pdf"))
-    pdf(sec_file, paper = "A4")
+    rgse_qc_open_pdf(sec_file)
     cat(paste0("[split_sections] Section: ", sec_name, " -> ", basename(sec_file), "\n"))
   }
 
   ### 0. Reminder of the samples:
   cat("\n[1/12] Sample table\n")
   open_section_pdf("00_sample_targets")
-  ggplot() + theme_void(base_size=1) + coord_flip() +
+  rgse_qc_print(ggplot() + theme_void(base_size=1) + coord_flip() +
     annotate(geom = "table",
                    x = 0,
                    y = 0,
                    size = 1,
-                   label = list(as.data.frame(targets)))
+                   label = list(as.data.frame(targets))), rgse_qc_captions$sample_table)
   
   ### 1.1. Density rawcounts log2, cpm...:
   cat("\n[2/12] Density plots (raw + filtered)\n")
@@ -228,6 +223,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   draw_density_panel(lcpm, "Filtered data")
   legend("topleft", legend=cutoff_legends, lty=cutoff_ltys, col=cutoff_cols, bty="n", cex=0.5)
   legend("topright", legend=gsub("(_t|m_Rep|_seq|_KO|_WT)$","",targets$Name), text.col=col, bty="n", cex = 0.5)
+  rgse_qc_caption(rgse_qc_captions$density)
   
   ### 2.1. Boxplots non-normalised:
   cat("\n[3/12] Boxplots (unnorm + norm)\n")
@@ -239,6 +235,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   ### 2.1. Boxplots normalised:
   boxplot(lcpm2, las=2, col=col.group, main="", names=targets$Name, cex.axis=0.4)
   title(main="Normalized data (lcpm2)",ylab="Log-cpm")
+  rgse_qc_caption(rgse_qc_captions$boxplots)
 
   tryCatch({
     bq_unnorm <- as.data.frame(t(apply(lcpm, 2, quantile, probs = c(0, 0.25, 0.5, 0.75, 1))))
@@ -265,6 +262,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     y_pos <- x$samples$lib.size[i] + 0.02 * max(x$samples$lib.size)
     text(bar_mids[i], y_pos, labels = format(x$samples$lib.size[i], big.mark = ","), cex = 0.8, pos = 3, srt = 45, adj = c(0, 0), xpd = TRUE)
   }
+  rgse_qc_caption(rgse_qc_captions$libsize_numbers)
   
   # Labeled (Rotated 45 deg)
   par(mfrow = c(1, 1))
@@ -295,6 +293,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     y_pos <- x$samples$lib.size[i] + 0.02 * max(x$samples$lib.size)
     text(bar_mids[i], y_pos, labels = format(x$samples$lib.size[i], big.mark = ","), cex = 0.8, pos = 3, srt = 45, adj = c(0, 0), xpd = TRUE)
   }
+  rgse_qc_caption(rgse_qc_captions$libsize_names)
   
   # bam_files 
   
@@ -423,7 +422,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7, color=aln_axis_cols),
           legend.position = "right")
   
-  p1; p2
+  rgse_qc_print(p1, rgse_qc_captions$aln_total); rgse_qc_print(p2, rgse_qc_captions$aln_prop)
   } else {
     cat("\nNo alignment summary files found in MultiQC output, skipping alignment barplots...\n")
   }
@@ -484,7 +483,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
             theme_minimal() +
             theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7, color = kallisto_stats$color),
                   legend.position = "right")
-          print(p1)
+          rgse_qc_print(p1, rgse_qc_captions$kallisto_total)
 
           ## Barplot: pseudoalignment percentage per sample
           p2 <- ggplot(kallisto_stats, aes(x = Sample, y = p_pseudoaligned, fill = color)) +
@@ -497,7 +496,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
             theme_minimal() +
             theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7, color = kallisto_stats$color),
                   legend.position = "none")
-          print(p2)
+          rgse_qc_print(p2, rgse_qc_captions$kallisto_rate)
 
           ## Write reads_info equivalent for kallisto
           reads_info <- data.frame(
@@ -531,19 +530,23 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   col_pe_aoe <- col.group[colnames(cor_pe)[aoe_pe]]
   col_orig <- col.group[colnames(cor_sp)]  # original order for non-reordered plots
   corrplot(cor_sp, order='AOE', type = 'full', title="Spearman_correlation", tl.col = col_sp_aoe, tl.srt = 45, mar=c(0,0,2,0))
+  rgse_qc_caption(rgse_qc_captions$cor_spearman)
   corrplot(cor_sp, method='number', type = 'full', title="Spearman_correlation", tl.col = col_orig, tl.srt = 45, mar=c(0,0,2,0), number.cex = 0.75)
+  rgse_qc_caption(rgse_qc_captions$cor_spearman_numbers)
   corrplot(cor_pe, order='AOE', type = 'full', title="Pearson_correlation", tl.col = col_pe_aoe, tl.srt = 45, mar=c(0,0,2,0))
+  rgse_qc_caption(rgse_qc_captions$cor_pearson)
   corrplot(cor_pe, method='number', type = 'full', title="Pearson_correlation", tl.col = col_orig, tl.srt = 45, mar=c(0,0,2,0), number.cex = 0.75)
+  rgse_qc_caption(rgse_qc_captions$cor_pearson_numbers)
   
   ### 5.1. MDS_norm
   cat("\n[6/12] MDS-PCoA plots\n")
   open_section_pdf("06_mds_pcoa")
-  z <- rgse_qc_mds_pages(lcpm2_no_log, lcpm2, targets, col.group)
+  z <- rgse_qc_mds_pages(lcpm2_no_log, lcpm2, targets, col.group, rgse_qc_captions[c("mds_linear_numbers", "mds_linear_names", "mds_log2_numbers", "mds_log2_names")])
   
   ### 6. PCA
   cat("\n[7/12] PCA plots\n")
   open_section_pdf("07_pca")
-  data_pca.PC <- rgse_qc_pca_pages(lcpm2, targets, col.group)
+  data_pca.PC <- rgse_qc_pca_pages(lcpm2, targets, col.group, rgse_qc_captions[c("pca_numbers", "pca_names")])
 
   tryCatch({
     write.table(cor_sp, file = file.path(tables_dir, "05_spearman_correlation.tsv"), sep = "\t", quote = FALSE)
@@ -565,6 +568,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   sel <- order(rsd, decreasing=TRUE)[seq_len(min(250, nrow(lcpm2)))]
   
   heatmap(na.omit(lcpm2[sel, , drop = FALSE]),margins=c(10,8),main="Heatmap of the 250 most variable genes (log2-CPM)",cexRow=0.01,cexCol=0.5,labCol=rgse_sample_id(rownames(x2$samples)))
+  rgse_qc_caption(rgse_qc_captions$heatmap)
 
   tryCatch({
     top250_df <- data.frame(Gene = rownames(lcpm2)[sel], StandardDev = rsd[sel])
@@ -574,7 +578,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
   ### 8.1. Dendogram cluster raw norm
   cat("\n[9/12] Dendrograms (all genes)\n")
   open_section_pdf("09_dendrograms")
-  rgse_qc_dendrogram_pages(x2, label, col.group)
+  rgse_qc_dendrogram_pages(x2, label, col.group, targets$Name, rgse_qc_captions[c("dendro_linear", "dendro_linear_gg", "dendro_log2", "dendro_log2_gg")])
 
   tryCatch({
     dist_mat <- as.matrix(dist(t(cpm(x2$counts, log = TRUE)), method = "euclidean"))
@@ -652,10 +656,10 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
       return(p)
     }
 
-    print(plot_topN(df_long, 5))
+    rgse_qc_print(plot_topN(df_long, 5), rgse_qc_captions$top5)
     cat("\nTop 5 genes per sample plot done.\n")
 
-    print(plot_topN(df_long, 10))
+    rgse_qc_print(plot_topN(df_long, 10), rgse_qc_captions$top10)
     cat("\nTop 10 genes per sample plot done.\n")
 
     tryCatch({
@@ -700,50 +704,36 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
              order = "AOE", type = "full",
              title = paste0("Spearman correlation (top ", n_top, " genes)"),
              tl.col = col_sp_aoe_top, tl.srt = 45, mar = c(0, 0, 2, 0))
+    rgse_qc_caption(rgse_qc_captions$top100_spearman)
 
     ## Spearman with numbers
     corrplot(cor_sp_top,
              method = "number", type = "full",
              title = paste0("Spearman correlation (top ", n_top, " genes)"),
              tl.col = col_orig_top, tl.srt = 45, mar = c(0, 0, 2, 0), number.cex = 0.75)
+    rgse_qc_caption(rgse_qc_captions$top100_spearman_numbers)
 
     ## Pearson corrplot - top genes
     corrplot(cor_pe_top,
              order = "AOE", type = "full",
              title = paste0("Pearson correlation (top ", n_top, " genes)"),
              tl.col = col_pe_aoe_top, tl.srt = 45, mar = c(0, 0, 2, 0))
+    rgse_qc_caption(rgse_qc_captions$top100_pearson)
 
     corrplot(cor_pe_top,
              method = "number", type = "full",
              title = paste0("Pearson correlation (top ", n_top, " genes)"),
              tl.col = col_orig_top, tl.srt = 45, mar = c(0, 0, 2, 0), number.cex = 0.75)
+    rgse_qc_caption(rgse_qc_captions$top100_pearson_numbers)
 
     ## Dendrogram using 1 - correlation distance (top genes)
     if (ncol(top_signal) > 2) {
       d_top <- as.dist(1 - cor(top_signal, use = "complete.obs"))
       hc_top <- hclust(d_top, method = "ward.D2")
-      hc_top$labels <- rgse_sample_id(hc_top$labels)
-
-      # Base R dendrogram
-      par(mfrow = c(1, 1), mar = c(8, 4, 4, 2),
-          col.main = "royalblue4", col.lab = "royalblue4",
-          col.axis = "royalblue4", bg = "white", fg = "royalblue4",
-          font = 2, cex.axis = 0.6, cex.main = 0.8)
-      plot(hc_top, xlab = "Sample Distance",
-           main = paste0("Hierarchical Clustering (top ", n_top, " genes, ward.D2)"),
-           cex = 0.5)
-
-      # ggdendro colored version
-      p_dend <- suppressWarnings(ggdendrogram(hc_top, rotate = FALSE, theme_dendro = FALSE) +
-        theme_minimal() +
-        theme(axis.text.x = element_text(face = "bold",
-                                         color = leaf_colours(hc_top))) +
-        labs(title = paste0("Clustering top ", n_top, " genes (ward.D2)"),
-             y = "Height", x = "Samples") +
-        ggpubr::rotate_x_text() +
-        ylim(c(min(hc_top$height),
-               tail(sort(hc_top$height), 2)[1])))
-      print(p_dend)
+      rgse_qc_dendrogram_plots(hc_top, col.group, targets$Name,
+                               paste0("Hierarchical Clustering (top ", n_top, " genes, ward.D2)"),
+                               paste0("Clustering top ", n_top, " genes (ward.D2)"),
+                               rgse_qc_captions[c("top100_ward", "top100_ward_gg")])
     }
     cat(paste0("\nCorrelation/clustering plots for top ", n_top, " genes done.\n"))
   }, error = function(e) {
@@ -793,7 +783,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
                title = paste0("Scatter: ", c2, " vs ", c1)) +
           theme_minimal() +
           coord_fixed()
-        print(p_sc)
+        rgse_qc_print(p_sc, rgse_qc_captions$scatter)
       }
       cat(paste0("\nScatter plots for ", ncol(cond_pairs), " condition pair(s) done.\n"))
     } else {
@@ -1042,7 +1032,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
                 scale_x_continuous(breaks = seq(0, 100, by=25), labels = function(x) paste0(x, "%")) + 
                 labs(title=paste0(length(bam_files), " BAMs, ", length(valid_tx), " ", feature_label, " - Gene Body Coverage"), x="Gene body proportion (5' -> 3')", y="Normalized Coverage") +
                 theme(legend.position="right")
-             print(p)
+             rgse_qc_print(p, sprintf(rgse_qc_captions$genebody, feature_label, format(max_features, big.mark = ","), feature_label))
           }
     }, error = function(e) {
       cat(paste("\nSkipping geneBody_coverage logic:", e$message, "\n"))
@@ -1056,6 +1046,7 @@ suppressMessages(library("ggdendro",quiet = T,warn.conflicts = F))
     open_section_pdf("14_dispersion")
     par(mfrow = c(1, 1), mar = c(5, 4, 4, 2))
     plotBCV(x2, main = paste0("Biological coefficient of variation (common BCV ", signif(sqrt(x2$common.dispersion), 3), ")"))
+    rgse_qc_caption(rgse_qc_captions$bcv)
     disp_df <- data.frame(Statistic = c("common_BCV", "trended_BCV_median", "genewise_BCV_q25", "genewise_BCV_median", "genewise_BCV_q75"),
                           Value = signif(c(sqrt(x2$common.dispersion), median(sqrt(x2$trended.dispersion)), quantile(sqrt(x2$tagwise.dispersion), c(0.25, 0.5, 0.75))), 4))
     write.table(disp_df, file = file.path(tables_dir, "14_dispersion.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
