@@ -3307,7 +3307,7 @@ if run_step step8; then
 	# Convert tables to xlsx before sphinx so download links work in the report
 	if [ "$convert_tables_excel" == "yes" ]; then
 		echo -e "Converting tables to xlsx..."
-		R_convert_tables.R $output_folder/$name $cores "log_parallel|jquery|bamqc|rnaseqqc|samtools|strand" > $output_folder/$name/R_convert_tables.log 2>&1
+		R_convert_tables.R $output_folder/$name $cores "log_parallel|jquery|bamqc|rnaseqqc|samtools|strand|/indexes/" > $output_folder/$name/R_convert_tables.log 2>&1
 	fi
 	for _old_report in "$output_folder/$name"/final_results_reanalysis0*/sphinx_report "$output_folder/$name"/final_results_reanalysis0*/final_report.html; do
 		[ -e "$_old_report" ] && rm -rf "$_old_report"
