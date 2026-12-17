@@ -1286,15 +1286,24 @@ for (idx in seq_along(comp_names)) {
   }
 
   # ── REVIGO results ──────────────────────────────────────────────────────────
-  if (show_plots && !is.na(cp_dir) && dir.exists(cp_dir)) {
-    revigo_pdfs <- list.files(cp_dir, pattern = "revigo\\.pdf$", full.names = TRUE, recursive = TRUE)
-    if (length(revigo_pdfs) > 0) {
-      cat("\n## REVIGO Semantic Similarity\n\n")
-      cat("REVIGO reduces redundancy among significant GO terms by clustering semantically similar terms:\n\n")
-      for (p in head(revigo_pdfs, 4)) embed_pdf(p, basename(p), dpi = 72)
-      if (length(revigo_pdfs) > 4)
-        cat(sprintf("*...and %d more REVIGO visualisations in the archive*\n\n", length(revigo_pdfs) - 4))
+  revigo_pdfs <- character(0)
+  if (show_plots) {
+    if (!is.na(cp_dir) && dir.exists(cp_dir))
+      revigo_pdfs <- list.files(cp_dir, pattern = "revigo\\.pdf$", full.names = TRUE, recursive = TRUE)
+    for (pd in pant_dirs)
+      revigo_pdfs <- c(revigo_pdfs, list.files(pd, pattern = "revigo\\.pdf$", full.names = TRUE, recursive = TRUE))
+    revigo_pdfs <- revigo_pdfs[order(grepl("logpos|logneg", revigo_pdfs), grepl("fdr_01", revigo_pdfs), grepl("_GSEA_", revigo_pdfs))]
+  }
+  if (length(revigo_pdfs) > 0) {
+    cat("\n## REVIGO Semantic Similarity\n\n")
+    cat("REVIGO groups the significant GO terms (adjusted p < 0.05, at most the 500 with the lowest p-value) by semantic similarity and names each group after its most significant term. The treemap below shows the groups, sized by -log10 p-value; each PDF also holds a scatter plot, a similarity heatmap and a word cloud.\n\n")
+    for (p in head(revigo_pdfs, 4)) {
+      lab <- if (grepl("_autoGO/", p)) paste0("autoGO, ", deg_set_label(basename(dirname(dirname(p)))), ": ", sub("\\.tsv_revigo\\.pdf$", "", basename(p)))
+             else paste0("clusterProfiler: ", sub("\\.txt_revigo\\.pdf$", "", basename(p)))
+      embed_pdf(p, lab, dpi = 72)
     }
+    if (length(revigo_pdfs) > 4)
+      cat(sprintf("*...and %d more REVIGO visualisations in the archive*\n\n", length(revigo_pdfs) - 4))
   }
 
   cat("\n\n---\n\n")

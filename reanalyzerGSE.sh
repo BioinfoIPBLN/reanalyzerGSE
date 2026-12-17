@@ -2818,7 +2818,10 @@ if run_step step6; then
 				cd $output_folder/$name/final_results_reanalysis$index/DGE/
 				echo -e "\nSTEP 6d: Functional enrichment completed: $(echo $files_to_process | wc -w) result file(s) produced. Formatting...\nCurrent date/time: $(date)\n"
 				_log_step "Step_6d_Format" "start"
-				printf '%s\n' $files_to_process | parallel --joblog R_enrich_format_analyses_parallel_log_parallel.txt -j $cores "cd \"$output_folder/$name/final_results_reanalysis$index\" || exit 1; file={}; R_enrich_format.R \"\$file\" \$(echo \"\$file\" | sed 's,DGE/.*,DGE/,g')\$(echo \"\$file\" | sed 's,.*DGE_analysis_comp,DGE_analysis_comp,g;s,_pval.*,,g;s,_fdr.*,,g;s,_funct.*,,g;s,_cluster.*,,g' | sed 's,.txt,,g').txt $organism $rev_thr" &> $PWD/enrichment_format.log
+				revigo_cache="$output_folder/$name/final_results_reanalysis$index/DGE/.revigo_cache"
+				rm -rf "${revigo_cache:?}"
+				printf '%s\n' $files_to_process | awk '{print (($0 ~ /\/GO_/ && $0 !~ /groupGO|GO_description/) ? 0 : 1) "\t" $0}' | sort -s -t$'\t' -k1,1n | cut -f2- | parallel --joblog R_enrich_format_analyses_parallel_log_parallel.txt -j $cores "cd \"$output_folder/$name/final_results_reanalysis$index\" || exit 1; file={}; R_enrich_format.R \"\$file\" \$(echo \"\$file\" | sed 's,DGE/.*,DGE/,g')\$(echo \"\$file\" | sed 's,.*DGE_analysis_comp,DGE_analysis_comp,g;s,_pval.*,,g;s,_fdr.*,,g;s,_funct.*,,g;s,_cluster.*,,g' | sed 's,.txt,,g').txt $organism $rev_thr \"$revigo_cache\"" &> $PWD/enrichment_format.log
+				rm -rf "${revigo_cache:?}"
 				_log_step "Step_6d_Format" "end"
 				echo -e "\nSTEP 6d: DONE\nCurrent date/time: $(date)\n"
 			else

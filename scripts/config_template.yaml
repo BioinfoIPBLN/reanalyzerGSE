@@ -201,7 +201,7 @@ clusterProfiler_universe: "detected"   # Universe ('all' or 'detected')
 clusterProfiler_minGSSize: 10          # Min gene set size
 clusterProfiler_maxGSSize: 500         # Max gene set size
 panther_method: "FDR"                  # Panther p-value adjustment ('NONE', 'BONFERRONI', or 'FDR')
-revigo_threshold_similarity: 0.7       # Revigo similarity threshold (0.4-0.9)
+revigo_threshold_similarity: 0.7       # Revigo similarity threshold (0.4-0.9), applied to the significant GO terms of each table (adjusted p < 0.05, up to 500)
 
 # === BAM filtering (post-alignment) ===
 bam_mapq_threshold: 0                  # Min MAPQ for samtools view -q and featureCounts -Q (0 = use default)
