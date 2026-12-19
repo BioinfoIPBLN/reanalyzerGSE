@@ -234,7 +234,7 @@ files <- list.files(path=path,pattern=pattern_search) # If you are at any time u
 .ensembl_detected <- FALSE
 .ensembl_map <- NULL
 if (exists("is_ensembl_id") && length(files) > 0) {
-  .test_ids <- read.table(paste0(path,"/",files[1]),head=T)$Gene_ID
+  .test_ids <- read.table(paste0(path,"/",files[1]),head=T,sep="\t",quote="",comment.char="")$Gene_ID
   if (is_ensembl_id(.test_ids)) {
     .ensembl_detected <- TRUE
     print("Detected ENSEMBL gene IDs — converting to symbols for enrichment analyses...")
@@ -247,7 +247,7 @@ if (exists("is_ensembl_id") && length(files) > 0) {
 }
 
 for (f in files){
-  a <- read.table(paste0(path,"/",f),head=T)
+  a <- read.table(paste0(path,"/",f),head=T,sep="\t",quote="",comment.char="")
   # Convert ENSEMBL IDs to symbols if detected
   if (.ensembl_detected && exists("ensembl_to_symbol")) {
     a$Gene_ID_original <- a$Gene_ID
@@ -398,7 +398,7 @@ process_file <- function(file){
   name <- paste0(file,"_genes_of_interest")
   unlink(file.path(cp_objects_dir, c(basename, paste0(basename, ".qs2"))), recursive = TRUE)
 
-  a <- read.table(paste0(path,"/",file),head=T)
+  a <- read.table(paste0(path,"/",file),head=T,sep="\t",quote="",comment.char="")
   # Convert ENSEMBL IDs to symbols if detected at startup
   if (.ensembl_detected && !is.null(.ensembl_map)) {
     stripped <- toupper(strip_ensembl_version(a$Gene_ID))

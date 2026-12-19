@@ -73,7 +73,8 @@ if (leave_out_arg == "auto") {
 } else {
   wanted <- unique(trimws(unlist(strsplit(leave_out_arg, ","))))
   wanted <- wanted[wanted != ""]
-  hit <- sapply(wanted, function(w) { j <- which(all_samples == w | all_ids == w); if (length(j) == 1) j else NA_integer_ })
+  all_gsm <- ifelse(grepl("_GSM[0-9]+$", all_ids), sub("^.*_(GSM[0-9]+)$", "\\1", all_ids), NA_character_)
+  hit <- sapply(wanted, function(w) { j <- which(all_samples == w | all_ids == w | all_gsm == w); if (length(j) == 1) j else NA_integer_ })
   if (anyNA(hit)) {
     finish("error", paste0("leave_out_samples: not found among the samples of the differential expression analyses: ",
                            paste(wanted[is.na(hit)], collapse = ", "), ". Samples removed with pattern_to_remove cannot be left out. Available samples: ",

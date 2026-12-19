@@ -129,7 +129,7 @@ Every run checks each sample against the other samples of its condition: the med
 To see how much a sample drives the results before removing it, `-los`/`leave_out_samples` repeats the differential expression without each non-empty combination of the samples given (2^n - 1 runs, at most 63, so up to 6 samples), with the same engine, filter, covariates and comparisons. `auto` takes the samples flagged by the check above. The main run is never changed. For each run and comparison, `DGE/leave_out/` holds the DEGs up/down, the DEGs lost and gained against the main run with their gene tables, the logFC correlation with it, and the DEGs that stay significant in every run; the report gets a section with the same tables.
 
 ```
-leave_out_samples: "auto"                    # or e.g. "S1_Rep1,S2_Rep3"
+leave_out_samples: "auto"                    # or e.g. "S1_Rep1,S2_Rep3", or GSM IDs for GEO datasets like "GSM6285638"
 ```
 
 ### Meta-analysis of several runs

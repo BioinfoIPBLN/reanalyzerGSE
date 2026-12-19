@@ -2823,7 +2823,7 @@ if run_step step6; then
 			# Success is decided solely by whether result files were produced, not by
 			# the presence/absence of log errors. Add the up/down gene counts to them.
 			cd $output_folder/$name/final_results_reanalysis$index/
-			files_to_process=$(find . \( -name "*.txt" -o -name "*.tsv" -o -name "*.csv" \) | grep funct | grep -v '_err.txt\|_skipped.txt\|plots_not_drawn\|not_in_graphite\|_aPEAR\|_similarity')
+			files_to_process=$(find . \( -name "*.txt" -o -name "*.tsv" -o -name "*.csv" \) | grep funct | grep -v '_err.txt\|_skipped.txt\|plots_not_drawn\|not_in_graphite\|_aPEAR\|_similarity' | grep -vE '/([^/]+)_funct_enrichment/\1\.txt$|/universe\.txt$|/enrichment_background\.txt$|/functional_enrichment_report_files/')
 			if [ -n "$files_to_process" ]; then
 				enrichment_results_found="yes"
 				cd $output_folder/$name/final_results_reanalysis$index/DGE/

@@ -429,7 +429,7 @@ process_file <- function(file){
     if (length(.bk_comp) == 1) .bk_idx <- which(basename(key_files$old_file) == paste0(.bk_comp, ".txt"))
   }
   if (length(.bk_idx) == 0) print(paste0("No registered background for ",file2,"; falling back to the Enrichr default background, and Panther reference-gene analyses skipped"))
-  expr_back <- if (length(.bk_idx) > 0 && file.exists(key_files$old_file[.bk_idx[1]])) convert_ids(read.table(key_files$old_file[.bk_idx[1]])$V1) else character(0)
+  expr_back <- if (length(.bk_idx) > 0 && file.exists(key_files$old_file[.bk_idx[1]])) convert_ids(read.table(key_files$old_file[.bk_idx[1]],sep="\t",quote="",comment.char="")$V1) else character(0)
   expr_back <- unique(expr_back[nzchar(expr_back) & expr_back != "Gene_ID"])
   writeLines(paste0("detected_genes=", length(expr_back)), file.path(path2, "enrichment_background.txt"))
   
@@ -552,6 +552,7 @@ if (separate_per_log=="yes"){
 } else {
   final_files_list <- grep("log",grep(paste0(tools::file_path_sans_ext(pattern_search), "_"),list.files(path = path, pattern = "_Gene_IDs\\.txt$",recursive=T,full=T),val=T,fixed=T),invert=T,val=T)
 }
+final_files_list <- final_files_list[!grepl("_funct_enrichment/", final_files_list, fixed = TRUE)]
 
 .rgse_cluster_list <- grepl("/network_analyses/", final_files_list) | grepl("_cluster[0-9]+_Gene_IDs\\.txt$", basename(final_files_list))
 .rgse_list_size <- vapply(final_files_list, function(f) {
