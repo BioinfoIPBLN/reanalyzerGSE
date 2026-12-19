@@ -253,7 +253,6 @@ pyyaml==6.0.3
 yq==3.4.3
 jq==1.11.0
 plotly==6.5.2
-kaleido==0.2.1
 click==8.3.1
 markdown==3.10.2
 markupsafe==3.0.4
@@ -267,6 +266,22 @@ EOF
 
     pip3 install --no-cache-dir --break-system-packages --ignore-installed -r $APPTAINER_TMPDIR/requirements.txt
     pip3 uninstall -y --break-system-packages pyarrow polars-runtime-32
+    pip3 install --no-cache-dir --break-system-packages kaleido==1.5.2 choreographer==1.4.0 logistro==2.0.1
+
+    # Chrome headless shell for Kaleido
+    apt-get install -qy --no-install-recommends \
+      libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 \
+      libdbus-1-3 libexpat1 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libudev1 \
+      libvulkan1 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
+    curl -fsSL --retry 10 https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip -o $TMPDIR/chrome-headless-shell.zip
+    unzip -q $TMPDIR/chrome-headless-shell.zip -d /opt
+    rm -f $TMPDIR/chrome-headless-shell.zip
+    cat <<'EOF' > /usr/local/bin/kaleido-chrome
+#!/bin/sh
+export TMPDIR=/tmp
+exec /opt/chrome-headless-shell-linux64/chrome-headless-shell "$@"
+EOF
+    chmod 755 /usr/local/bin/kaleido-chrome
 
     # --------------------------------------------------------------------------
     # 4. R Packages (Ubuntu 24.04 / Noble)
@@ -790,6 +805,8 @@ EOF
     export R_LIBS=
     export PYTHONNOUSERSITE=1
     export PERL5LIB=
+    export BROWSER_PATH=/usr/local/bin/kaleido-chrome
+    export MULTIQC_EXPORT_PLOTS_TIMEOUT=600
 
 %runscript
     exec /reanalyzerGSE/reanalyzerGSE.sh "$@"

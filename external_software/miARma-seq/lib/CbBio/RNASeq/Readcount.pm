@@ -240,14 +240,16 @@ sub featureCount{
 			$tmp_file=$projectdir."/Pre_fastqc_results/list_of_files.txt";
 
 			# ── JLR: Verify all expected BAMs exist and their alignments completed before running featureCounts ──
+			my %read_infixes;
 			my @expected_samples = do {
 				open(my $fh, "<", $tmp_file) or die "SEQCOUNT ERROR :: Cannot open '$tmp_file': $!\n";
 				my %seen;
 				while (<$fh>) {
 					chomp;
 					(my $s = $_) =~ s,.*/,,;          # basename
-					$s =~ s/_(R)?[12]\.fastq\.gz.*//;  # strip read suffix
+					my $infix = ($s =~ s/(_(R)?[12]\.fastq\.gz.*)//) ? $1 : "";  # strip read suffix
 					$seen{$s}++;
+					$read_infixes{$s}{$infix} = 1 if $infix ne "";
 				}
 				close($fh);
 				sort keys %seen;
@@ -258,11 +260,12 @@ sub featureCount{
 				my $found = 0;
 				for my $dir_suffix ("hisat2_results", "star_results") {
 					for my $aligner ("hisat2", "STAR") {
-						if (-f "$projectdir/${dir_suffix}/${sample}_${aligner}.bam") {
+						my ($base) = grep { -f "$_.bam" } map { "$projectdir/${dir_suffix}/${sample}${_}_${aligner}" } ("", sort keys %{ $read_infixes{$sample} || {} });
+						if (defined $base) {
 							$found = 1;
 							my ($log_glob, $marker) = ($aligner eq "STAR")
-								? ("$projectdir/${dir_suffix}/${sample}_STAR_Log.final.out", "Number of input reads")
-								: ("$projectdir/${dir_suffix}/${sample}_hisat2.log", "Overall alignment rate");
+								? ("${base}_Log.final.out", "Number of input reads")
+								: ("${base}.log", "Overall alignment rate");
 							my $complete = 0;
 							for my $log_file (glob($log_glob)) {
 								open(my $lh, "<", $log_file) or next;
@@ -306,7 +309,7 @@ sub featureCount{
    				       unset DISPLAY && export PARALLEL_SHELL=/bin/bash
    				       parallel --halt-on-error 2 --verbose --joblog ${projectdir}/featureCounts_log_parallel.txt -j $parallelnumber \\
    				       'featureCounts $htseqpardef -a $database -o ${projectdir}${output_dir}/{}_${prefix}_readcount.tab \\
-   				       \$(find -L $projectdir -type f \\( -name "{}_hisat2.bam" -o -name "{}_STAR.bam" \\) | head -n 1) >> $logfile 2>&1' \\
+   				       \$(find -L $projectdir -type f \\( -name "{}_hisat2.bam" -o -name "{}_STAR.bam" -o -name "{}_1.fastq*_STAR.bam" -o -name "{}_R1.fastq*_STAR.bam" \\) | head -n 1) >> $logfile 2>&1' \\
    				       ::: \$(cat $tmp_file | sed -E 's,_(R)?[12].fastq.gz.*,,g' | sort | uniq | awk -F '/' '{print \$NF}')
 	 			    fi
 	 			    cd $projectdir && mkdir -p \$PWD/../multiqc_out && if [ \$(ls \$PWD/../multiqc_out | wc -l) -eq 0 ]; then

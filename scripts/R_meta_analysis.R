@@ -102,15 +102,15 @@ for (i in seq_len(nrow(st))) {
   lfc <- suppressWarnings(as.numeric(d[[fc]])) * if (flip) -1 else 1
   p <- suppressWarnings(as.numeric(d$PValue))
   if (all(is.na(p))) stop("study ", s, ": ", basename(rt$file), " has no p-values (a condition with a single sample), so it cannot be pooled")
-  if ("logFC_SE" %in% names(d)) {
-    se <- suppressWarnings(as.numeric(d$logFC_SE))
-    se_src <- "logFC_SE column"
+  if ("lfcSE" %in% names(d)) {
+    se <- suppressWarnings(as.numeric(d$lfcSE))
+    se_src <- "lfcSE column"
   } else {
     if (grepl("treat|glmTreat|H0: \\|log2FC\\|", method_txt, ignore.case = TRUE))
-      stop("study ", s, ": ", basename(rt$file), " was tested against a minimum fold change (", method_txt, ") and has no logFC_SE column, ",
+      stop("study ", s, ": ", basename(rt$file), " was tested against a minimum fold change (", method_txt, ") and has no lfcSE column, ",
            "so the standard errors cannot be derived from its p-values. Run its differential expression again with this version of reanalyzerGSE.")
     se <- se_from_p(lfc, p)
-    se_src <- "derived from the p-value (no logFC_SE column)"
+    se_src <- "derived from the p-value (no lfcSE column)"
   }
   bad <- is.na(lfc) | is.na(se) | se <= 0 | is.na(p)
   if ("DESeq2_excluded" %in% names(d)) bad <- bad | d$DESeq2_excluded %in% c("cooks_outlier", "zero_counts")
@@ -310,7 +310,7 @@ if (nrow(top)) {
 writeLines(c(
   "Meta-analysis of differential expression over several reanalyzerGSE runs (R_meta_analysis.R)",
   "",
-  "Each study contributes the log2 fold change and its standard error (logFC_SE column of the DE table; derived from the p-value for",
+  "Each study contributes the log2 fold change and its standard error (lfcSE column of the DE table; derived from the p-value for",
   "tables of earlier versions) of the chosen comparison. Gene identifiers are matched without Ensembl version suffixes and case.",
   "Genes that DESeq2 did not test (DESeq2_excluded: cooks_outlier, zero_counts) count as not measured in that study.",
   paste0("Genes measured in ", min_studies, " or more studies are pooled."),

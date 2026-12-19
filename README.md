@@ -134,7 +134,7 @@ leave_out_samples: "auto"                    # or e.g. "S1_Rep1,S2_Rep3"
 
 ### Meta-analysis of several runs
 
-Every DE table has a `logFC_SE` column with the standard error of the log2 fold change, so the same comparison analysed in several studies, one run each, can be pooled afterwards with `R_meta_analysis.R`. It checks that the studies agree in direction (pairwise correlation of the log2FC; a negative one flags a reversed contrast), then pools every gene with a random-effects model (metafor; tau², I², 95% prediction interval), a fixed-effect model and a Stouffer combination, and with three or more studies repeats the model without each study to mark the genes that do not depend on any one of them. The design follows [metaXpress](https://github.com/hossainlab/metaXpress).
+Every DE table has a `lfcSE` column with the standard error of the log2 fold change, so the same comparison analysed in several studies, one run each, can be pooled afterwards with `R_meta_analysis.R`. It checks that the studies agree in direction (pairwise correlation of the log2FC; a negative one flags a reversed contrast), then pools every gene with a random-effects model (metafor; tau², I², 95% prediction interval), a fixed-effect model and a Stouffer combination, and with three or more studies repeats the model without each study to mark the genes that do not depend on any one of them. The design follows [metaXpress](https://github.com/hossainlab/metaXpress).
 
 ```
 apptainer exec -B /data reanalyzerGSE.sif R_meta_analysis.R studies.tsv meta_out 8

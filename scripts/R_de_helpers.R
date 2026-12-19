@@ -152,7 +152,7 @@ rgse_fixed_bcv_test <- function(y, comp, bcv) {
   et <- edgeR::exactTest(y, pair = rev(comp), dispersion = bcv^2)
   tt <- edgeR::topTags(et, n = Inf, sort.by = "none")$table
   tab <- data.frame(Gene_ID = tt$Gene_ID, Length = tt$Length, logFC = tt$logFC, logCPM = tt$logCPM, PValue = tt$PValue, FDR = tt$FDR, stringsAsFactors = FALSE)
-  tab$logFC_SE <- rgse_se_from_p(tab$logFC, tab$PValue)
+  tab$lfcSE <- rgse_se_from_p(tab$logFC, tab$PValue)
   rownames(tab) <- tab$Gene_ID
   list(table = tab, bcv = bcv,
        method = paste0("edgeR exactTest at a fixed BCV of ", bcv, " (dispersion ", signif(bcv^2, 4), "), as a condition has a single sample"))
@@ -214,7 +214,7 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
       bcv <- if (is.na(y$common.dispersion)) NA_real_ else sqrt(y$common.dispersion)
       if (is.na(y$common.dispersion)) y$common.dispersion <- 0.4^2
       tab <- edgeR::topTags(edgeR::exactTest(y, pair = rev(comp)), n = nrow(y), adjust.method = "BH", sort.by = "PValue")$table
-      tab$logFC_SE <- rgse_se_from_p(tab$logFC, tab$PValue)
+      tab$lfcSE <- rgse_se_from_p(tab$logFC, tab$PValue)
     } else {
       if (ncol(y) - ncol(design) < 1) stop("no residual degrees of freedom for the quasi-likelihood fit")
       fit <- edgeR::glmQLFit(y, design, robust = TRUE)
@@ -223,7 +223,7 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
       tab <- edgeR::topTags(res, n = nrow(y), adjust.method = "BH", sort.by = "PValue")$table
       tab$unshrunk.logFC <- NULL
       p0 <- if (settings$lfc > 0) edgeR::glmQLFTest(fit, contrast = contrast)$table[rownames(tab), "PValue"] else tab$PValue
-      tab$logFC_SE <- rgse_se_from_p(tab$logFC, p0)
+      tab$lfcSE <- rgse_se_from_p(tab$logFC, p0)
     }
   } else if (engine == "DESeq2") {
     counts_mat <- round(as.matrix(y$counts)); mode(counts_mat) <- "integer"
@@ -236,7 +236,7 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
     tab <- out_cols(res$log2FoldChange, edgeR::aveLogCPM(y), res$stat, "stat", res$pvalue, res$padj)
     tab$PValue[is.na(tab$PValue)] <- 1
     tab$FDR[is.na(tab$FDR)] <- 1
-    tab$logFC_SE <- res$lfcSE
+    tab$lfcSE <- res$lfcSE
     if (settings$shrink == "yes") {
       shr_type <- if (requireNamespace("ashr", quietly = TRUE)) "ashr" else "normal"
       shr <- suppressMessages(DESeq2::lfcShrink(dds, contrast = ctr, res = res, type = shr_type, quiet = TRUE))
@@ -256,7 +256,7 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
       tt <- limma::topTable(fit, coef = 1, number = Inf, sort.by = "none")
     }
     tab <- out_cols(tt$logFC, tt$AveExpr, tt$t, "t", tt$P.Value, tt$adj.P.Val)
-    tab$logFC_SE <- rgse_limma_se(fit)
+    tab$lfcSE <- rgse_limma_se(fit)
     tab <- tab[order(tab$PValue), ]
   } else if (engine == "wilcoxon") {
     g1 <- groups == comp[1]; g2 <- groups == comp[2]
@@ -270,7 +270,7 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
     p <- w[, 2]; p[is.na(p)] <- 1
     tab <- out_cols(rowMeans(lcpm[, g1, drop = FALSE]) - rowMeans(lcpm[, g2, drop = FALSE]), edgeR::aveLogCPM(y), w[, 1], "W", p, p.adjust(p, "BH"))
     row_var <- function(m) if (ncol(m) < 2) rep(NA_real_, nrow(m)) else rowSums((m - rowMeans(m))^2) / (ncol(m) - 1)
-    tab$logFC_SE <- sqrt(row_var(lcpm[, g1, drop = FALSE]) / sum(g1) + row_var(lcpm[, g2, drop = FALSE]) / sum(g2))
+    tab$lfcSE <- sqrt(row_var(lcpm[, g1, drop = FALSE]) / sum(g1) + row_var(lcpm[, g2, drop = FALSE]) / sum(g2))
     tab <- tab[order(tab$PValue), ]
   } else {
     stop("Unknown differential expression engine: ", engine)
@@ -336,7 +336,7 @@ rgse_de_test_contrast <- function(y, design, cvec, engine = "edgeR", settings = 
     tab <- edgeR::topTags(res, n = nrow(y), adjust.method = "BH", sort.by = "PValue")$table
     tab$unshrunk.logFC <- NULL
     p0 <- if (settings$lfc > 0) edgeR::glmQLFTest(fit, contrast = cvec)$table[rownames(tab), "PValue"] else tab$PValue
-    tab$logFC_SE <- rgse_se_from_p(tab$logFC, p0)
+    tab$lfcSE <- rgse_se_from_p(tab$logFC, p0)
     method <- paste0("edgeR quasi-likelihood ", if (settings$lfc > 0) "glmTreat" else "F-test")
   } else if (engine == "DESeq2") {
     counts_mat <- round(as.matrix(y$counts)); mode(counts_mat) <- "integer"
@@ -346,7 +346,7 @@ rgse_de_test_contrast <- function(y, design, cvec, engine = "edgeR", settings = 
     tab <- rgse_de_table(y, res$log2FoldChange, edgeR::aveLogCPM(y), res$stat, "stat", res$pvalue, res$padj)
     tab$PValue[is.na(tab$PValue)] <- 1
     tab$FDR[is.na(tab$FDR)] <- 1
-    tab$logFC_SE <- res$lfcSE
+    tab$lfcSE <- res$lfcSE
     if (settings$shrink == "yes" && requireNamespace("ashr", quietly = TRUE)) {
       shr <- suppressMessages(DESeq2::lfcShrink(dds, contrast = cvec, res = res, type = "ashr", quiet = TRUE))
       tab$shrunkLFC <- shr$log2FoldChange
@@ -365,7 +365,7 @@ rgse_de_test_contrast <- function(y, design, cvec, engine = "edgeR", settings = 
       tt <- limma::topTable(fit, coef = 1, number = Inf, sort.by = "none")
     }
     tab <- rgse_de_table(y, tt$logFC, tt$AveExpr, tt$t, "t", tt$P.Value, tt$adj.P.Val)
-    tab$logFC_SE <- rgse_limma_se(fit)
+    tab$lfcSE <- rgse_limma_se(fit)
     tab <- tab[order(tab$PValue), ]
     method <- paste0("limma-voom moderated ", if (settings$lfc > 0) "treat" else "t-test")
   } else {
