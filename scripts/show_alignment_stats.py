@@ -80,8 +80,9 @@ def add_bam_check(s, tag):
                 s["fastq"] = fastqc_reads(path)
                 break
     bam = None
-    for path in (os.path.join(res_dir, "samtools_results", f"{s['sample']}_{tag}.bam_flagstat.txt"),
-                 os.path.join(res_dir, f"{s['sample']}_{tag}.bam.flagstat")):
+    prefix = s.get("prefix", s["sample"])
+    for path in (os.path.join(res_dir, "samtools_results", f"{prefix}_{tag}.bam_flagstat.txt"),
+                 os.path.join(res_dir, f"{prefix}_{tag}.bam.flagstat")):
         if os.path.isfile(path):
             bam = flagstat_reads(path)
             break
@@ -195,7 +196,8 @@ def parse_alignment_stats(analysis_dir, aligner=""):
     elif star_logs and (not aligner or aligner.lower() == "star"):
         detected_aligner = "STAR"
         for log_path in star_logs:
-            sample = os.path.basename(log_path).replace("_STAR_Log.final.out", "").replace("_Log.final.out", "").replace("Log.final.out", "")
+            prefix = os.path.basename(log_path).replace("_STAR_Log.final.out", "").replace("_Log.final.out", "").replace("Log.final.out", "")
+            sample = re.sub(r"_R?1\.(fastq|fq)(\.gz)?$", "", prefix) or prefix
             if sample in sample_stats:
                 continue
 
@@ -237,6 +239,7 @@ def parse_alignment_stats(analysis_dir, aligner=""):
                 "multi_pct": multi_pct,
                 "overall_pct": overall_rate,
                 "res_dir": os.path.dirname(log_path),
+                "prefix": prefix,
             }
 
     elif kallisto_logs and (not aligner or aligner.lower() == "kallisto"):

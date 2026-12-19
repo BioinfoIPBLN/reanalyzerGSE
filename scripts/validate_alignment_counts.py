@@ -74,21 +74,37 @@ def sample_names_on_disk(analysis_dir):
         names.update(s for s in map(read_stem, os.listdir(raw_reads_dir)) if s)
     for subdir, suffix in (("star_results", "_STAR.bam"), ("hisat2_results", "_hisat2.bam"), ("bowtie1_results", "_bowtie1.bam")):
         for p in glob.glob(os.path.join(analysis_dir, "miARma_out*", subdir, "*" + suffix)):
-            names.add(os.path.basename(p)[:-len(suffix)])
+            n = os.path.basename(p)[:-len(suffix)]
+            names.add(read_stem(n) or n)
     for p in glob.glob(os.path.join(analysis_dir, "miARma_out*", "kallisto_results", "*")):
         b = os.path.basename(p)
         names.add(b[:-len("_kallisto")] if b.endswith("_kallisto") else b)
     return names
 
 
+def without_srr(name):
+    i = name.find("_SRR")
+    return name[:i] if i > 0 else name
+
+
+def star_files(analysis_dir, out_dir, sample, leaf):
+    for infix in ("", "_1.fastq*", "_R1.fastq*"):
+        hits = sorted(glob.glob(os.path.join(analysis_dir, out_dir, "star_results", glob.escape(sample) + infix + leaf)))
+        if hits:
+            return hits
+    return []
+
+
 def sample_column(rows, names):
-    """Index of the samples_info.txt column the files are named after: the first column for
-    local reads, the second (sample name, after the SRR accession) for GEO/SRA downloads."""
-    best, best_hits = 0, -1
+    """Column of samples_info.txt the files are named after (the first for local reads, the
+    second for GEO/SRA downloads), and whether its names lose their '_SRR...' part as the
+    downloaded reads do."""
+    best, best_hits = (0, False), -1
     for col in (0, 1):
-        hits = sum(1 for r in rows if len(r) > col and r[col].strip() in names)
-        if hits > best_hits:
-            best, best_hits = col, hits
+        for strip in (False, True):
+            hits = sum(1 for r in rows if len(r) > col and (without_srr(r[col].strip()) if strip else r[col].strip()) in names)
+            if hits > best_hits:
+                best, best_hits = (col, strip), hits
     return best
 
 
@@ -101,11 +117,13 @@ def parse_expected_samples(analysis_dir, samples_info_path=None):
         if path and os.path.exists(path):
             rows = read_samples_info(path)
             if rows:
-                col = sample_column(rows, sample_names_on_disk(analysis_dir))
+                col, strip = sample_column(rows, sample_names_on_disk(analysis_dir))
                 samples = []
                 rows_without_sample = 0
                 for r in rows:
                     sample = r[col].strip() if len(r) > col else ""
+                    if strip:
+                        sample = without_srr(sample)
                     if not sample:
                         rows_without_sample += 1
                     elif sample not in samples:
@@ -262,8 +280,7 @@ def validate_alignment_and_counts(analysis_dir, aligner="star", samples_info_pat
 
         if aligner == "star":
             # 1. Check BAM file
-            bam_pattern = os.path.join(analysis_dir, "miARma_out*", "star_results", f"{sample}_STAR.bam")
-            bams = glob.glob(bam_pattern)
+            bams = star_files(analysis_dir, "miARma_out*", sample, "_STAR.bam")
             if not bams:
                 sample_errors.append(f"Missing BAM file (star_results/{sample}_STAR.bam)")
             else:
@@ -286,8 +303,8 @@ def validate_alignment_and_counts(analysis_dir, aligner="star", samples_info_pat
                     sample_errors.append(f"Unreadable count table: {e}")
 
             # 3. Check STAR log for error messages
-            star_log = os.path.join(analysis_dir, "miARma_out0", "star_results", f"{sample}_STAR_Log.out")
-            log_excerpt = find_star_error(star_log)
+            star_logs = star_files(analysis_dir, "miARma_out0", sample, "_STAR_Log.out")
+            log_excerpt = find_star_error(star_logs[0]) if star_logs else ""
 
         elif aligner == "hisat2":
             # 1. Check BAM file

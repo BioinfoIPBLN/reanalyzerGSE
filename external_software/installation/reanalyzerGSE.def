@@ -282,6 +282,11 @@ export TMPDIR=/tmp
 exec /opt/chrome-headless-shell-linux64/chrome-headless-shell "$@"
 EOF
     chmod 755 /usr/local/bin/kaleido-chrome
+    mkdir -p /opt/mathjax
+    curl -fsSL --retry 10 https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js -o /opt/mathjax/tex-svg.min.js
+    kaleido_pg=$(python3 -c 'import kaleido._page_generator as m; print(m.__file__)')
+    sed -i 's|^DEFAULT_MATHJAX = .*|DEFAULT_MATHJAX = "/opt/mathjax/tex-svg.min.js"|' "$kaleido_pg"
+    grep -q '^DEFAULT_MATHJAX = "/opt/mathjax/tex-svg.min.js"$' "$kaleido_pg" || { echo "Kaleido's DEFAULT_MATHJAX could not be set to the local MathJax" >&2; exit 1; }
 
     # --------------------------------------------------------------------------
     # 4. R Packages (Ubuntu 24.04 / Noble)
