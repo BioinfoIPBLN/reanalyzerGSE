@@ -377,10 +377,24 @@ rgse_de_test_contrast <- function(y, design, cvec, engine = "edgeR", settings = 
 
 rgse_design_key <- function(v) paste(match(as.character(v), unique(as.character(v))), collapse = ",")
 
+rgse_design_number <- function(files) suppressWarnings(as.integer(sub("^design_possible_full_?([0-9]+).*$", "\\1", basename(files))))
+
+rgse_select_designs <- function(files, verbose = TRUE, selection = Sys.getenv("RGSE_DESIGN_SELECT", "")) {
+  if (!nzchar(selection) || length(files) == 0) return(files)
+  wanted <- as.integer(strsplit(selection, ",", fixed = TRUE)[[1]])
+  num <- rgse_design_number(files)
+  absent <- setdiff(wanted, num)
+  if (length(absent)) stop("design_custom asks for design(s) ", paste(absent, collapse = ", "), ", but the designs in reads_study_info are ",
+                           paste(sort(unique(num[!is.na(num)])), collapse = ", "), " (their groups are in possible_designs_all.txt)")
+  if (verbose) cat(paste0("\nDesign(s) selected with design_custom: ", paste(basename(files[num %in% wanted]), collapse = ", "), "\n"))
+  files[num %in% wanted]
+}
+
 rgse_design_files <- function(info_dir, verbose = TRUE) {
   files <- list.files(pattern = "design_possible_full", recursive = TRUE, full.names = TRUE, path = info_dir)
   if (length(files) == 0) return(files)
-  files <- files[order(suppressWarnings(as.integer(sub("^design_possible_full_?([0-9]+).*$", "\\1", basename(files)))), files)]
+  files <- files[order(rgse_design_number(files), files)]
+  files <- rgse_select_designs(files, verbose)
   keys <- vapply(files, function(z) tryCatch(rgse_design_key(read.table(z, header = FALSE, blank.lines.skip = FALSE)$V1),
                                              error = function(e) z), character(1))
   dup <- duplicated(keys)

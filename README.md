@@ -108,6 +108,14 @@ strand: "yes"
 
 Genes are filtered with edgeR's `filterByExpr` by default (`-f`), which adapts the threshold to the library sizes and to the smallest group. `-lfc`/`lfc_threshold` tests against a minimum fold change (edgeR glmTreat, DESeq2 `lfcThreshold`, limma treat), which is the valid way to require one, and `-lfS yes` adds DESeq2's shrunk fold changes as an extra column. `-C`/`covariables` takes several covariables separated by `;` (e.g. `"1,1,2,2;F,M,F,M"` with `-Cf "num;fact"`); without `-C`, a batch vector given with `-b yes` is used as the covariable unless it is confounded with the condition. `DGE/de_methods.txt` and the report state the test, filter and samples of every comparison.
 
+With a GEO series, every grouping of the samples found in the GEO metadata becomes a design (`reads_study_info/design_possible_full_N`, listed with their groups in `possible_designs_all.txt`), and each one is analysed. `-d`/`design_custom` keeps only some of them by number (e.g. `"3"` or `"1,3"`, which also applies when resuming at step4), or replaces them with your own conditions, one per sample in the order of `reads_study_info/sample_names.txt` and `/` between designs; `yes` asks for them interactively after the download. A design left with a single group once `-pR`/`pattern_to_remove` has removed samples is skipped, and so is a `-Dec`/`differential_expr_comparisons` entry whose two conditions are not both in a design. The differential expression stops only when no design can be analysed. One comparison of a 2x2 genotype x treatment series, run on its own:
+
+```
+design_custom: "3"
+pattern_to_remove: "GSM0000005|GSM0000006|GSM0000007"
+differential_expr_comparisons: "ko_nmvswt_nm"
+```
+
 Every pair of conditions of each design is compared by default. `-Dfm`/`design_formula` adds a custom model on top of them: an R formula on the designs (`D1`, `D2`, … in the order given) and the covariables (`Cov1`, …), tested through named contrasts in `-Dcon`/`design_contrasts` (limma `makeContrasts` syntax on the coefficient names, which the log prints at the start of the differential expression). This is how a 2x2 genotype x treatment study gets its interaction term or a within-level comparison, with edgeR, DESeq2 or limma; each contrast becomes one more `DGE_analysis_compN` table with the usual enrichment and report sections, and `DGE/custom_model.txt` records the model.
 
 ```

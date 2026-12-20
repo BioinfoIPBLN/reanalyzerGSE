@@ -224,6 +224,23 @@ if [ -z "$strand" ] && [ "$debug_step" != "all" ] && [ "$_resume_pos" -gt "$(_st
 	[ -n "$strand" ] && echo -e "\nResuming with the strandedness set in step 3a: $strand\n"
 fi
 sed_escape() { printf '%s' "$1" | sed 's/[\\&,]/\\&/g'; }
+first_design_file() {
+	local d="$output_folder/$name/reads_study_info" k f
+	for k in ${RGSE_DESIGN_SELECT//,/ }; do
+		f=$(ls -v "$d"/design_possible_full_${k}_*.txt "$d"/design_possible_full_${k}.txt 2>/dev/null | head -1)
+		[ -n "$f" ] && { echo "$f"; return; }
+	done
+	f=$(ls -v "$d"/design_possible_full*.txt 2>/dev/null | head -1)
+	echo "${f:-none}"
+}
+set_samples_info_condition() {
+	local sinfo="$output_folder/$name/reads_study_info/samples_info.txt"
+	if [ "$(wc -l < "$1")" -ne "$(wc -l < "$sinfo")" ]; then
+		echo "Note: $(basename "$1") has $(wc -l < "$1") lines for the $(wc -l < "$sinfo") samples of samples_info.txt, so its condition column is left unchanged"
+		return
+	fi
+	awk -F'\t' -v OFS='\t' 'NR == FNR { c[FNR] = $0; next } { $3 = c[FNR]; print }' <(sed -r -e 's/[^[:alnum:]_\t]/_/g' -e 's/_\+/_/g' -e 's/(_[^_]*)\1+/\1/g' -e 's/_([0-9]+)/-\1/g' "$1") "$sinfo" > "$sinfo.tmp" && mv "$sinfo.tmp" "$sinfo"
+}
 rename_sra_downloads() {
 	cd "$seqs_location" || exit 1
 	local layout_file="$output_folder/$name/reads_study_info/library_layout_info.txt"
@@ -797,8 +814,8 @@ if run_step step1; then
 		if test -f srr_ids.txt; then
 			paste -d$'\t' srr_ids.txt sample_names.txt $(for f in $(ls -v | grep design_possible_full); do [ "$(sort -u $f | wc -l)" -gt 1 ] && echo $f; done | head -1) > samples_info.txt # the third column is a design containing at least more than one element...
 			sed -i -r -e 's/[^[:alnum:]_\t]/_/g' -e 's/_\+/_/g' -e 's/(_[^_]*)\1+/\1/g' -e 's/_([0-9]+)/-\1/g' samples_info.txt # Should be redundant but make sure to remove special characters from the sample names and _1/_2... it's crucial for later steps such as fastqc and miarma-seq
-			if [ "$(ls | grep -c design_possible_full)" -eq 0 ] && [ "$design_custom" != "yes" ]; then
-				echo -e "\n\033[1;31mERROR:\033[0m no experimental design could be derived for $input from the GEO metadata or the sample titles (see $PWD/phenodata_extracted.txt and $PWD/sample_names.txt). Rerun with 'design_custom: yes' (-d yes) to enter the groups interactively, or download the reads and use the local route with design_custom_local (-D)."
+			if [ "$(ls | grep -c design_possible_full)" -eq 0 ] && { [ "$design_custom" == "no" ] || [ -n "$RGSE_DESIGN_SELECT" ]; }; then
+				echo -e "\n\033[1;31mERROR:\033[0m no experimental design could be derived for $input from the GEO metadata or the sample titles (see $PWD/phenodata_extracted.txt and $PWD/sample_names.txt). Rerun with design_custom (-d) set to the conditions, one per sample in the order of $PWD/sample_names.txt, or to 'yes' to enter them interactively, or download the reads and use the local route with design_custom_local (-D)."
 				exit 1
 			fi
 			
@@ -873,6 +890,36 @@ if os.path.exists('phenodata_extracted.txt'):
 				done > "$output_folder/$name/reads_study_info/design_possible_full_$(($i + 1)).txt"
 				cat "$output_folder/$name/reads_study_info/design_possible_full_$(($i + 1)).txt" | sort | uniq > "$output_folder/$name/reads_study_info/design_possible_$(($i + 1)).txt"
 			done
+		elif [ -n "$RGSE_DESIGN_SELECT" ]; then
+			design_first=""
+			for k in ${RGSE_DESIGN_SELECT//,/ }; do
+				f=$(ls -v "$output_folder/$name/reads_study_info"/design_possible_full_${k}_*.txt "$output_folder/$name/reads_study_info"/design_possible_full_${k}.txt 2>/dev/null | head -1)
+				if [ -z "$f" ]; then
+					echo -e "\n\033[1;31mERROR:\033[0m design_custom asks for design $k, but the designs detected for $input are: $(ls -v "$output_folder/$name/reads_study_info" | sed -n 's/^design_possible_full_\([0-9]\+\).*/\1/p' | paste -sd, -). Their groups are listed in $output_folder/$name/possible_designs_all.txt\n" >&2
+					exit 1
+				fi
+				echo "Design selected with design_custom: $(basename "$f") ($(sort -u "$f" | paste -sd, -))"
+				[ -n "$design_first" ] || design_first=$f
+			done
+			set_samples_info_condition "$design_first"
+		elif [ "$design_custom" != "no" ]; then
+			n_samples=$(grep -c . sample_names.txt)
+			IFS='/' read -ra ADDR <<< "$design_custom"
+			for i in "${!ADDR[@]}"; do
+				n_cond=$(echo "${ADDR[$i]}" | awk -F',' '{print NF}')
+				if [ "$n_cond" -ne "$n_samples" ]; then
+					echo -e "\n\033[1;31mERROR:\033[0m design $(($i + 1)) of design_custom has $n_cond conditions for the $n_samples samples, which are, in this order:\n$(cat sample_names.txt)\n" >&2
+					exit 1
+				fi
+			done
+			rm -f "$output_folder/$name/reads_study_info"/design_possible_*.txt
+			for i in "${!ADDR[@]}"; do
+				echo "${ADDR[$i]}" | tr ',' '\n' > "$output_folder/$name/reads_study_info/design_possible_full_$(($i + 1)).txt"
+				sort -u "$output_folder/$name/reads_study_info/design_possible_full_$(($i + 1)).txt" > "$output_folder/$name/reads_study_info/design_possible_$(($i + 1)).txt"
+				echo "Design $(($i + 1)) given with design_custom (sample, condition):"
+				paste sample_names.txt "$output_folder/$name/reads_study_info/design_possible_full_$(($i + 1)).txt" | sed 's/^/  /'
+			done
+			set_samples_info_condition "$output_folder/$name/reads_study_info/design_possible_full_1.txt"
 		fi
 
 	### Stop and continue with other script if it's a single-cell:
@@ -2484,7 +2531,7 @@ if run_step step4b; then
 			mkdir -p $saser_out
 			library_layout=$(find $output_folder/$name -name library_layout_info.txt 2>/dev/null | head -1 | xargs cat 2>/dev/null | head -n1 | tr -d ' \r\n')
 			samples_info=$output_folder/$name/reads_study_info/samples_info.txt
-			design_file=$(ls -v $output_folder/$name/reads_study_info/design_possible_full*.txt 2>/dev/null | head -1); [ -n "$design_file" ] || design_file=none
+			design_file=$(first_design_file)
 			R_saseR_splicing.R \
 				"$bam_dir" \
 				"${array[index]}" \
@@ -2525,7 +2572,7 @@ if run_step step4b; then
 			isoswitch_out=$output_folder/$name/final_results_reanalysis$index/IsoformSwitchAnalyzeR
 			mkdir -p $isoswitch_out
 			samples_info=$output_folder/$name/reads_study_info/samples_info.txt
-			design_file=$(ls -v $output_folder/$name/reads_study_info/design_possible_full*.txt 2>/dev/null | head -1); [ -n "$design_file" ] || design_file=none
+			design_file=$(first_design_file)
 			R_isoformswitch.R \
 				"$quant_dir" \
 				"${array[index]}" \

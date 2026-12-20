@@ -24,6 +24,13 @@ dry_mode=""
 if [[ $input == G* ]]; then
 	dry_mode="GEO"
 	dry_ok "GEO series $input: the metadata, the reads and the design come from GEO/SRA at run time"
+	if [ -n "$RGSE_DESIGN_SELECT" ]; then
+		dry_ok "design_custom: only design(s) $RGSE_DESIGN_SELECT of those detected in the GEO metadata (design_possible_full_N) are analysed"
+	elif [ "$design_custom" == "yes" ]; then
+		dry_warn "design_custom 'yes': the run will stop after the download and ask for the design interactively"
+	elif [ "$design_custom" != "no" ]; then
+		dry_ok "design_custom: $design_custom (one condition per sample, in the order of reads_study_info/sample_names.txt)"
+	fi
 	[ -n "$organism_argument" ] && dry_ok "organism forced to '$organism_argument'"
 elif [[ $input == /* ]]; then
 	dry_mode="local"

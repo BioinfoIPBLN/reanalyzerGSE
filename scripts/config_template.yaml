@@ -45,7 +45,7 @@ non_reference_funct_enrichm: ""        # Annotation file (GAF, GMT, GFF, GTF, or
 
 # === Metadata and sample info ===
 design_custom_local: ""                # Experimental design for local dataset (comma-separated list, one condition per sample, '/' for multiple. 'auto' derives it from the sample names by dropping the '_Rep<N>' suffix, 'llm' asks the configured LLM to propose it. If no design, please provide a dummy one, e.g. with every sample in the same group or a separate one.)
-design_custom: "no"                    # Manually specify experimental design for GEO ('yes' or 'no')
+design_custom: "no"                    # Experimental design for GEO: 'no' analyses every design detected (design_possible_full_N, see possible_designs_all.txt), 'yes' asks interactively, design numbers such as '3' or '1,3' keep only those, and a condition list (one per sample, '/' between designs) replaces them
 organism: ""                           # Scientific name with underscore (e.g. Homo_sapiens); built-in enrichment for the 18 organisms listed in the -O help when their org.*.db is in the image
 taxonid: ""                            # NCBI taxon ID
 number_reads_to_subsample: ""          # Path to reads_numbers.txt and target library size (comma-separated). NOTE: the number is the desired library size (counted/mapped reads), NOT raw reads; proportions are computed automatically

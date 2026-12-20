@@ -886,6 +886,7 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
     dir.create(paste0(output_dir,"/DGE"),showWarnings=F)
     files_designs <- rgse_design_files(paste0(path,"/reads_study_info"))
     seen_design_keys <- character(0)
+    designs_analysed <- character(0); designs_one_group <- character(0); comps_requested <- character(0); comps_run <- character(0)
     fixed_bcv_spec <- rgse_fixed_bcv_spec()
     fixed_bcv_seen <- character(0)
     write_de_method <- function(comp_id, contrast, method, samples_txt, bcv) {
@@ -919,7 +920,12 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
         if (any(!de_keep)) cat(paste0("\nExcluded from the differential expression analyses (still used for the batch correction and the adjusted counts): ", paste(de_count_cols[!de_keep], collapse = ", "), "\n"))
         condition <- condition[de_keep]
       }
-      if (rgse_design_key(condition) %in% seen_design_keys) {
+      if (length(unique(condition)) < 2) {
+        cat(paste0("\nDesign ", basename(z), " skipped: the samples left for the differential expression analyses are all in one group (", paste(unique(condition), collapse = ", "), ")\n"))
+        designs_one_group <- c(designs_one_group, basename(z))
+        next
+      }
+      if (restrict_comparisons == "no" && rgse_design_key(condition) %in% seen_design_keys) {
         cat(paste0("\nDesign ", basename(z), " groups the analysed samples exactly like an earlier design, so it is not analysed again\n"))
         next
       }
@@ -999,6 +1005,30 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
       if (pattern_to_remove!="none"){
         list_combinations <- list_combinations[grep(pattern_to_remove,list_combinations,invert=T)]
       }
+      if (restrict_comparisons != "no" && length(list_combinations) > 0) {
+        design_levels <- unique(as.character(condition))
+        if (!any(startsWith(design_levels, "__"))) design_levels <- paste0("__", design_levels)
+        comp_txt <- vapply(list_combinations, function(x) paste(sub("^__", "", x), collapse = " vs "), character(1))
+        in_design <- vapply(list_combinations, function(x) all(x %in% design_levels), logical(1))
+        to_run <- in_design & !(comp_txt %in% comps_run)
+        comps_requested <- unique(c(comps_requested, comp_txt))
+        if (!any(in_design)) {
+          cat(paste0("\nDesign ", basename(z), " skipped: its groups (", paste(sub("^__", "", design_levels), collapse = ", "), ") do not include both conditions of any requested comparison\n"))
+          next
+        }
+        if (!any(to_run)) {
+          cat(paste0("\nDesign ", basename(z), " skipped: the requested comparisons it includes were already run with an earlier design\n"))
+          next
+        }
+        if (any(!in_design)) cat(paste0("\nNot compared with design ", basename(z), ", whose groups are ", paste(sub("^__", "", design_levels), collapse = ", "), ": ", paste(comp_txt[!in_design], collapse = ", "), "\n"))
+        comps_run <- unique(c(comps_run, comp_txt[to_run]))
+        list_combinations <- list_combinations[to_run]
+      }
+      if (length(list_combinations) == 0) {
+        cat(paste0("\nDesign ", basename(z), " skipped: no comparison to run with it\n"))
+        next
+      }
+      designs_analysed <- c(designs_analysed, basename(z))
       existing <- length(list.files(path=paste0(output_dir,"/DGE/"),pattern="^DGE_analysis_comp[0-9]+\\.qs2$"))
       print(list_combinations)
     for (i in 1:length(list_combinations)){
@@ -1114,13 +1144,21 @@ expr_col    <- paste0("Expr_RPKM_", PSEUDO_TAG)
     fixed_bcv_unmatched <- setdiff(names(fixed_bcv_spec$pairs), fixed_bcv_seen)
     if (length(fixed_bcv_unmatched)) cat(paste0("\nWARNING: these fixed_bcv entries match none of the comparisons and were not used: ",
                                                  paste(fixed_bcv_spec$labels[fixed_bcv_unmatched], collapse = ", "), "\n"))
+    comps_never <- setdiff(comps_requested, comps_run)
+    if (length(comps_never) && length(designs_analysed)) cat(paste0("\nWARNING: these requested comparisons have their two conditions in none of the designs and were not run: ", paste(comps_never, collapse = ", "), "\n"))
+    if (length(designs_analysed) == 0 && (length(designs_one_group) > 0 || length(comps_requested) > 0)) {
+      stop("no design could be analysed in the differential expression. ",
+           if (length(designs_one_group)) paste0("A single group is left, once the samples are removed, in ", paste(designs_one_group, collapse = ", "), ". ") else "",
+           if (length(comps_requested)) paste0("No design has both conditions of ", paste(comps_requested, collapse = ", "), ". ") else "",
+           "Check design_custom, pattern_to_remove and differential_expr_comparisons against reads_study_info/design_possible_full*.txt")
+    }
   ## Custom model and named contrasts (design_formula / design_contrasts), on top of the pairwise comparisons:
     custom_formula <- Sys.getenv("RGSE_DESIGN_FORMULA", "")
     custom_contrasts <- Sys.getenv("RGSE_DESIGN_CONTRASTS", "")
     if (nzchar(custom_formula) && nzchar(custom_contrasts) && full_analyses != "no") {
       cat(paste0("\nCustom model ", custom_formula, " with the contrasts: ", custom_contrasts, "\n"))
       files_designs <- list.files(pattern = "design_possible_full", recursive = TRUE, full.names = TRUE, path = paste0(path, "/reads_study_info"))
-      files_designs <- files_designs[order(as.integer(sub("^design_possible_full_?([0-9]+).*$", "\\1", basename(files_designs))))]
+      files_designs <- rgse_select_designs(files_designs[order(rgse_design_number(files_designs))], verbose = FALSE)
       de_count_cols <- grep("Gene_ID|Length", colnames(gene_counts), invert = TRUE, value = TRUE)
       de_keep <- rep(TRUE, length(de_count_cols))
       if (pattern_to_remove != "none") de_keep <- !grepl(pattern_to_remove, de_count_cols)
@@ -1666,7 +1704,7 @@ tryCatch({
     si <- read.table(paste0(path, "/reads_study_info/samples_info.txt"), header = FALSE, stringsAsFactors = FALSE)
     as.character(si[[if (ncol(si) > 2) 2 else 1]])
   }, error = function(e) character(0))
-  .rgse_design_sets <- lapply(list.files(paste0(path, "/reads_study_info"), pattern = "design_possible_full", full.names = TRUE),
+  .rgse_design_sets <- lapply(rgse_design_files(paste0(path, "/reads_study_info"), verbose = FALSE),
                               function(z) tryCatch(as.character(read.table(z, header = FALSE, stringsAsFactors = FALSE)[[1]]), error = function(e) character(0)))
   .rgse_design_sets <- .rgse_design_sets[vapply(.rgse_design_sets, length, integer(1)) == length(.rgse_design_samples)]
 
