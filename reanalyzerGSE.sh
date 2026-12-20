@@ -1013,11 +1013,11 @@ if run_step step1a; then
 			else
 				echo -e "\nSoft linking the already downloaded raw reads from the provided directory: $input_geo_reads\n"
 				ln -sf "$input_geo_reads"/* "$seqs_location"
-			fi
-			num_files=$(ls "$seqs_location" | wc -l); num_samples=$(cat $output_folder/$name/reads_study_info/srr_ids.txt | wc -l)
-			if [ "$num_files" -lt "$num_samples" ]; then
-				echo -e "\nPlease double check manually, is there some issue with the downloaded raw data? Exiting the script...\n"
-				exit 1
+				num_files=$(ls "$seqs_location" | wc -l); num_samples=$(cat $output_folder/$name/reads_study_info/srr_ids.txt | wc -l)
+				if [ "$num_files" -lt "$num_samples" ]; then
+					echo -e "\n\033[1;31mERROR:\033[0m $input_geo_reads holds $num_files file(s) for $num_samples sample(s). Please check that folder.\n" >&2
+					exit 1
+				fi
 			fi
 		fi
 		echo -e "\nDONE. Current date/time: $(date)"; time1=`date +%s`; echo -e "Elapsed time (secs): $((time1-start))"; echo -e "Elapsed time (hours): $(echo "scale=2; $((time1-start))/3600" | bc -l)\n"
@@ -1029,7 +1029,7 @@ if run_step step1a; then
 		if [ "$num_gz_files" -eq "$(($num_samples * 2))" ] || [ "$num_gz_files" -eq "$num_samples" ]; then
 			echo "Number of fastq.gz files matched expected sample counts."
 		else
-			echo -e "\nSome raw reads are missing after the download ($num_gz_files fastq.gz file(s) for $num_samples sample(s)). Retrying only the missing accessions...\n"
+			echo -e "\nSome raw reads are missing after the download ($num_gz_files fastq.gz file(s) for $num_samples sample(s)). Retrying only the missing accessions, from SRA first...\n"
 			missing_srr=$(missing_sra_downloads)
 			if [ -z "$missing_srr" ]; then
 				echo -e "\n\033[1;31mERROR:\033[0m every accession has its fastq file(s), but $seqs_location holds $num_gz_files fastq.gz file(s) for $num_samples sample(s). Please check that folder.\n" >&2
@@ -1038,8 +1038,8 @@ if run_step step1a; then
 			cores_retry=$((cores / number_parallel))
 			if [ "$cores_retry" -lt 1 ]; then cores_retry=1; fi
 			cd "$seqs_location" || exit 1
-			echo "$missing_srr" | parallel --joblog $output_folder/$name/fastq_dl_retry_log_parallel.txt -j $number_parallel "fastq-dl --cpus $cores_retry --silent --force --max-attempts 10 --gzip-level $compression_level --accession {}"
-			rm -f fastq-run*
+			echo "$missing_srr" | parallel --joblog $output_folder/$name/fastq_dl_retry_log_parallel.txt -j $number_parallel "fastq-dl --provider sra --cpus $cores_retry --silent --force --max-attempts 10 --gzip-level $compression_level --accession {}"
+			rm -f fastq-run* sracha-stats.jsonl .sracha-done-*
 			merge_geo_runs
 			rename_sra_downloads
 			num_gz_files=$(ls -1 $output_folder/$name/raw_reads/*.fastq.gz 2>/dev/null | wc -l)
@@ -1172,11 +1172,12 @@ if run_step step1c; then
 		merge_accession_runs
 		missing_1c=$(missing_accession_runs)
 		if [ -n "$missing_1c" ]; then
-			echo -e "\nSome runs are missing after the download. Retrying only the missing accessions...\n"
+			echo -e "\nSome runs are missing after the download. Retrying only the missing accessions, from SRA first...\n"
 			cores_retry=$((cores / number_parallel))
 			if [ "$cores_retry" -lt 1 ]; then cores_retry=1; fi
 			cd "$seqs_location" || exit 1
-			echo "$missing_1c" | parallel --joblog $output_folder/$name/fastq_dl_retry_log_parallel.txt -j $number_parallel "fastq-dl --cpus $cores_retry --silent --force --max-attempts 10 --gzip-level $compression_level --accession {}"
+			echo "$missing_1c" | parallel --joblog $output_folder/$name/fastq_dl_retry_log_parallel.txt -j $number_parallel "fastq-dl --provider sra --cpus $cores_retry --silent --force --max-attempts 10 --gzip-level $compression_level --accession {}"
+			rm -f sracha-stats.jsonl .sracha-done-*
 			merge_accession_runs
 			missing_1c=$(missing_accession_runs)
 			if [ -n "$missing_1c" ]; then

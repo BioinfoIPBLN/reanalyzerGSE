@@ -36,7 +36,7 @@ elif [ ! -s "$(dirname $file)/library_layout_info.txt" ]; then
 	echo -e "\nWARNING: the library layout could not be read from fastq-run-info.tsv and no library_layout_info.txt exists yet.\n" >&2
 fi
 
-rm fastq-run*
+rm -f fastq-run* sracha-stats.jsonl .sracha-done-*
 
 
 
