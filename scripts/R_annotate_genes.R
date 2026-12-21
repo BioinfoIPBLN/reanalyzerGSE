@@ -162,7 +162,9 @@ if (exists("orgDB")){
     annot_summary_final <- annot_summary[, out_cols, drop = FALSE]
 
     ### Take the files and annotate them
-    for (file in grep("annotation",list.files(path=path,recursive=T, include.dirs=T, full.names=T,pattern=pattern_to_match),invert=T,val=T)){
+    files_to_annotate <- list.files(path=path,recursive=T, include.dirs=T, full.names=T,pattern=pattern_to_match)
+    files_to_annotate <- files_to_annotate[grepl("\\.txt$", files_to_annotate) & !grepl("annotation", basename(files_to_annotate)) & !grepl("/sphinx_report/", files_to_annotate)]
+    for (file in files_to_annotate){
       a <- as.data.frame(data.table::fread(file))
       if("Gene_ID" %in% colnames(a)){
         if (use_ensembl_keytype) {
