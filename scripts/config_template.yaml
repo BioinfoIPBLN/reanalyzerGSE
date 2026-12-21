@@ -168,6 +168,7 @@ optionsFeatureCounts_seq: "gene_name"  # featureCounts seqid type
 aligner: "star"                        # Aligner ('hisat2' or 'star') or 'kallisto'
 differential_expr_soft: "edgeR"        # DGE software: 'edgeR', 'DESeq2', 'limma' (voom) or 'wilcoxon' (rank-sum on TMM CPM, for ~8+ samples per condition)
 edger_test: "ql"                       # edgeR test: 'ql' (quasi-likelihood F-test) or 'exact' (exactTest, the default up to v4.1.0)
+edger_dispersion: "estimatedisp"       # Dispersion for the exactTest: 'estimatedisp' (estimateDisp, robust) or 'classic' (estimateCommonDisp + estimateTagwiseDisp, as up to v2.5.5)
 lfc_threshold: 0                       # Minimum |log2FC| tested against (glmTreat / DESeq2 lfcThreshold / limma treat); 0 = any change
 lfc_shrink: "no"                       # DESeq2 only: add a shrunkLFC column from lfcShrink ('yes' or 'no')
 fixed_bcv: "none"                      # BCV for comparisons where a condition has a single sample: 'none' (logFC only), one value for all (e.g. 0.1 or 0.4) or per comparison ('0.3,ctrl_vs_KO=0.1'), tested with edgeR exactTest at that fixed dispersion

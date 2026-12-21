@@ -107,6 +107,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -A | -aligner # Aligner software to use ('hisat2' or 'star', by default)
 	        -Des | -differential_expr_software # Software for the differential expression analyses: 'edgeR' (default), 'DESeq2', 'limma' or 'wilcoxon'. Every engine is fed exactly the same filtered and normalised count matrix, the same experimental design and the same comparisons, and writes the same files (DGE_analysis_comp<N>.txt, volcano plots, and the objects consumed by the report), so functional enrichment, Venn diagrams, network analyses and the report behave identically either way. edgeR uses the quasi-likelihood F-test on '~0 + condition (+ covariables)' (see '-eT'); DESeq2 the negative-binomial Wald test on '~ covariables + condition'; limma voom with robust empirical Bayes on '~0 + condition (+ covariables)'. Where DESeq2 gives no FDR (genes removed by independent filtering) or no p-value either (genes with a Cook's distance outlier sample), the table has 1 instead of NA, so that the downstream significance filters treat them as non-significant, and the DESeq2_excluded column says which case applies (independent_filtering, cooks_outlier, zero_counts or no). Every table has a lfcSE column, the standard error of the log2 fold change: DESeq2's lfcSE, limma's standard error from the moderated variance, the standard error of the difference of the mean log2-CPM for 'wilcoxon', and for edgeR the |log2FC| divided by the normal quantile of the p-value of the test against no change (edgeR gives no standard error), so the tables of different runs can be pooled with R_meta_analysis.R. 'wilcoxon' is the Wilcoxon rank-sum test on TMM-normalised CPM with BH correction, which keeps the false discovery rate under control in large population-scale cohorts (roughly 8 or more samples per condition) where the negative-binomial models can be anticonservative; it ignores covariables and '-lfc', and has almost no power with few replicates
 	        -eT | -edger_test # Test used by edgeR: 'ql' (default, quasi-likelihood F-test, the method edgeR recommends, also used whenever there are covariables or '-lfc' is above 0) or 'exact' (the classic exactTest, which reanalyzerGSE used without covariables up to v4.1.0; keep it to reproduce older results)
+	        -eDp | -edger_dispersion # Dispersion estimate used by the edgeR exactTest (-eT exact): 'estimatedisp' (default, estimateDisp with robust=TRUE, used since v2.6.0) or 'classic' (estimateCommonDisp then estimateTagwiseDisp with their defaults, as up to v2.5.5, to reproduce results from before April 2024). The quasi-likelihood test does not use it
 	        -lfc | -lfc_threshold # Minimum absolute log2 fold change to test against (0 by default, i.e. any change). Above 0 the null hypothesis becomes |log2FC| <= threshold, tested with edgeR glmTreat, DESeq2 results(lfcThreshold) or limma treat, so the FDR refers to changes larger than the threshold; this is the valid way to require a minimum fold change, unlike filtering the DEGs by logFC after testing. Not applied with 'wilcoxon'
 	        -lfS | -lfc_shrink # Whether to add a shrunkLFC column with DESeq2's lfcShrink (type 'ashr' if installed, 'normal' otherwise) to the DESeq2 tables ('yes' or 'no', by default). Shrunk fold changes do not inflate for low counts, so they are the better effect size for ranking and plotting; the logFC column and the p-values are not changed. Only used with '-Des DESeq2'
 	        -bcv | -fixed_bcv # Biological coefficient of variation used to test the comparisons in which a condition has a single sample ('none' by default: those comparisons get log2 fold changes only, with empty PValue and FDR). Either one value for all of them, e.g. 0.1 for genetically identical model organisms or 0.4 for human samples as edgeR's user guide suggests, or one per comparison as '<condition1>_vs_<condition2>=<BCV>' (either order), comma-separated, with an optional bare value as the default for the comparisons not listed, e.g. '0.3,ctrl_vs_KO=0.1'. Those comparisons are tested with edgeR's exactTest at that fixed dispersion (BCV squared), whatever '-Des' says, so the p-values rest on the assumed variability rather than on one estimated from the data. Comparisons with replicates on both sides are not affected, and the BCV estimated from the replicated conditions is reported with the methods of each comparison and in the QC PDF
@@ -226,6 +227,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 		-rRs | -rrna_qc_min_score) rrna_qc_min_score=${arguments[index]} ;;
 		-Des | -differential_expr_software) differential_expr_soft=${arguments[index]} ;;
 		-eT | -edger_test) edger_test=${arguments[index]} ;;
+		-eDp | -edger_dispersion) edger_dispersion=${arguments[index]} ;;
 		-lfc | -lfc_threshold) lfc_threshold=${arguments[index]} ;;
 		-bcv | -fixed_bcv) fixed_bcv=${arguments[index]} ;;
 		-lfS | -lfc_shrink) lfc_shrink=${arguments[index]} ;;
@@ -761,6 +763,15 @@ fi
 if [ "$edger_test" != "ql" ] && [ "$edger_test" != "exact" ]; then
 	echo "Error: -eT/-edger_test must be 'ql' or 'exact'. You provided: $edger_test"; exit 1
 fi
+if [ -z "$edger_dispersion" ]; then
+	edger_dispersion="estimatedisp"
+fi
+if [ "$edger_dispersion" != "estimatedisp" ] && [ "$edger_dispersion" != "classic" ]; then
+	echo "Error: -eDp/-edger_dispersion must be 'estimatedisp' or 'classic'. You provided: $edger_dispersion"; exit 1
+fi
+if [ "$edger_dispersion" == "classic" ] && { [ "$edger_test" != "exact" ] || [ "$differential_expr_soft" != "edgeR" ]; }; then
+	echo "Warning: -eDp/-edger_dispersion 'classic' only applies to the edgeR exactTest (-Des edgeR -eT exact), so this run does not use it"
+fi
 if [ -z "$lfc_threshold" ]; then
 	lfc_threshold=0
 fi
@@ -792,7 +803,7 @@ if [ "$fixed_bcv" != "none" ]; then
 		echo "Error: -bcv/-fixed_bcv takes at most one value without a comparison name. You provided: $fixed_bcv"; exit 1
 	fi
 fi
-export RGSE_EDGER_TEST="$edger_test" RGSE_LFC_THRESHOLD="$lfc_threshold" RGSE_LFC_SHRINK="$lfc_shrink" RGSE_FIXED_BCV="$fixed_bcv"
+export RGSE_EDGER_TEST="$edger_test" RGSE_EDGER_DISPERSION="$edger_dispersion" RGSE_LFC_THRESHOLD="$lfc_threshold" RGSE_LFC_SHRINK="$lfc_shrink" RGSE_FIXED_BCV="$fixed_bcv"
 if [ -z "$clusterProfiler_gsea" ]; then
 	clusterProfiler_gsea="yes"
 fi
@@ -846,7 +857,7 @@ if [ -n "$design_formula" ] || [ -n "$design_contrasts" ]; then
 	echo -e "\ndesign_formula=$design_formula\ndesign_contrasts=$design_contrasts\n"
 fi
 export RGSE_DESIGN_FORMULA="$design_formula" RGSE_DESIGN_CONTRASTS="$design_contrasts"
-echo -e "\ndifferential_expr_soft=$differential_expr_soft (edger_test=$edger_test, lfc_threshold=$lfc_threshold, lfc_shrink=$lfc_shrink, fixed_bcv=$fixed_bcv)\n"
+echo -e "\ndifferential_expr_soft=$differential_expr_soft (edger_test=$edger_test, edger_dispersion=$edger_dispersion, lfc_threshold=$lfc_threshold, lfc_shrink=$lfc_shrink, fixed_bcv=$fixed_bcv)\n"
 if [ -z "$differential_expr_comparisons" ]; then
 	differential_expr_comparisons="no"
 fi

@@ -177,7 +177,7 @@ if [ "$fastp_mode" == "yes" ] || [ "$fastp_adapter" != "no" ] || [ "$fastp_trimm
 [ -n "$kraken2_databases" ] && echo "  decontamination: Kraken2 ($kraken2_databases, confidence $kraken2_confidence)$( [ -n "$sortmerna_databases" ] && echo " + SortMeRNA" )"
 [ -n "$alignment_removal" ] && echo "  host removal: $alignment_removal"
 echo "  quantification: featureCounts -t ${optionsFeatureCounts_feat:-exon} -g ${optionsFeatureCounts_seq:-gene_name} ${featureCounts_extra_args}"
-echo "  differential expression: $differential_expr_soft (edger_test $edger_test, lfc_threshold $lfc_threshold, filter $filter)$( [ "$covariables" != "none" ] && echo ", covariables $covariables" )$( [ "$batch" == "yes" ] && echo ", batch correction" )$( [ "$differential_expr_comparisons" != "no" ] && echo ", comparisons $differential_expr_comparisons" )"
+echo "  differential expression: $differential_expr_soft (edger_test $edger_test$( [ "$edger_test" == "exact" ] && echo ", dispersion $edger_dispersion" ), lfc_threshold $lfc_threshold, filter $filter)$( [ "$covariables" != "none" ] && echo ", covariables $covariables" )$( [ "$batch" == "yes" ] && echo ", batch correction" )$( [ "$differential_expr_comparisons" != "no" ] && echo ", comparisons $differential_expr_comparisons" )"
 [ -n "$design_formula" ] && echo "  custom model: $design_formula with contrasts $design_contrasts"
 [ "$leave_out_samples" != "no" ] && echo "  leave-out runs: $leave_out_samples"
 if [ "$functional_enrichment_analyses" == "no" ]; then

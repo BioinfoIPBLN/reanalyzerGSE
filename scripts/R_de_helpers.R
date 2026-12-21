@@ -2,6 +2,7 @@ rgse_de_settings <- function() {
   lfc <- suppressWarnings(as.numeric(Sys.getenv("RGSE_LFC_THRESHOLD", "0")))
   if (is.na(lfc) || lfc < 0) lfc <- 0
   list(edger_test = tolower(Sys.getenv("RGSE_EDGER_TEST", "ql")),
+       edger_dispersion = tolower(Sys.getenv("RGSE_EDGER_DISPERSION", "estimatedisp")),
        lfc = lfc,
        shrink = tolower(Sys.getenv("RGSE_LFC_SHRINK", "no")))
 }
@@ -72,7 +73,7 @@ rgse_de_method_label <- function(engine, settings, covs) {
   cov_txt <- if (is.null(covs)) "" else paste0(" + ", paste(colnames(covs), collapse = " + "))
   lfc_txt <- if (settings$lfc > 0) paste0(", H0: |log2FC| <= ", settings$lfc) else ""
   switch(engine,
-         edgeR = if (settings$edger_test == "exact" && is.null(covs) && settings$lfc == 0) "edgeR exactTest (~ condition)"
+         edgeR = if (settings$edger_test == "exact" && is.null(covs) && settings$lfc == 0) paste0("edgeR exactTest (~ condition", if (identical(settings$edger_dispersion, "classic")) ", classic common and tagwise dispersion" else "", ")")
                  else paste0("edgeR quasi-likelihood ", if (settings$lfc > 0) "glmTreat" else "F-test", " (~0 + condition", cov_txt, lfc_txt, ")"),
          DESeq2 = paste0("DESeq2 Wald test (~", sub("^ \\+ ", " ", paste0(cov_txt, " + condition")), lfc_txt,
                          if (settings$shrink == "yes") paste0(", shrunkLFC by lfcShrink type ", if (requireNamespace("ashr", quietly = TRUE)) "ashr" else "normal") else "", ")"),
@@ -210,7 +211,12 @@ rgse_de_test <- function(y, comp, covs = NULL, engine = "edgeR", settings = rgse
   out_cols <- function(logFC, logCPM, stat, stat_name, p, fdr) rgse_de_table(y, logFC, logCPM, stat, stat_name, p, fdr)
   if (engine == "edgeR") {
     if (settings$edger_test == "exact" && is.null(covs) && settings$lfc == 0) {
-      if (is.null(y$common.dispersion)) y <- edgeR::estimateDisp(y, robust = TRUE)
+      if (identical(settings$edger_dispersion, "classic")) {
+        y$trended.dispersion <- NULL
+        y$tagwise.dispersion <- NULL
+        y <- edgeR::estimateCommonDisp(y)
+        if (!is.na(y$common.dispersion)) y <- edgeR::estimateTagwiseDisp(y)
+      } else if (is.null(y$common.dispersion)) y <- edgeR::estimateDisp(y, robust = TRUE)
       bcv <- if (is.na(y$common.dispersion)) NA_real_ else sqrt(y$common.dispersion)
       if (is.na(y$common.dispersion)) y$common.dispersion <- 0.4^2
       tab <- edgeR::topTags(edgeR::exactTest(y, pair = rev(comp)), n = nrow(y), adjust.method = "BH", sort.by = "PValue")$table
