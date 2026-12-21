@@ -23,6 +23,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 	        -o | -output_folder # Destination folder
 	        -g | -genes # Genes to highlight their expression in plots (one or several, separated by comma and no space, none by default)
 	        -TMP | -TMPDIR # Directory to export the environmental variable TMPDIR (by default or if left empty an internal folder of the output directory is used, or please enter 'system' to use system's default, or an absolute pathway that will be created if it does not exist)
+	        -nfsL | -nfs_lock_workaround # For clusters where the home folder is on NFS and file locking hangs on some nodes ('no' by default, or 'yes'): the caches of R and the other tools (XDG_CACHE_HOME and R_USER_CACHE_DIR) go to a new folder under /tmp of the node, deleted at the end of the run, and pathway drawings in the functional enrichment that exceed their time limit are killed with SIGKILL instead of SIGTERM. Cached data, such as the graphite Reactome pathways, is downloaded again in every run
 	        -dry | -dry_run # Validate the configuration and exit without running anything ('no' by default, or 'yes'): checks the input, the reference files, the databases and the tools in PATH, prints the design and, for ENA/SRA accessions, the runs and samples that would be downloaded, and does not create or modify the output folder
 
 	        #### Reference and databases:
@@ -282,6 +283,7 @@ while [ $_arg_pos -lt ${#arguments[@]} ]; do
 		-std | -time_course_std) time_course_std=${arguments[index]} ;;
 		-fuzz | -time_course_fuzz) time_course_fuzz=${arguments[index]} ;;
 		-TMP | -TMPDIR) TMPDIR_arg=${arguments[index]} ;;
+		-nfsL | -nfs_lock_workaround) nfs_lock_workaround=${arguments[index]} ;;
 		-q | -qc_raw_reads) qc_raw_reads=${arguments[index]} ;;
 		-cPm | -clusterProfiler_method) clusterProfiler_method=${arguments[index]} ;;
 		-cPu | -clusterProfiler_universe) clusterProfiler_universe=${arguments[index]} ;;
@@ -1217,3 +1219,10 @@ else
 	export TMPDIR=$TMPDIR_arg; [ "$dry_run" == "yes" ] || mkdir -p $TMPDIR
 	echo -e "\nTMPDIR changed to $TMPDIR\n"
 fi
+if [ -z "$nfs_lock_workaround" ]; then
+	nfs_lock_workaround="no"
+fi
+if [ "$nfs_lock_workaround" != "no" ] && [ "$nfs_lock_workaround" != "yes" ]; then
+	echo "Error: -nfsL/-nfs_lock_workaround must be 'yes' or 'no'. You provided: $nfs_lock_workaround"; exit 1
+fi
+export RGSE_NFS_LOCK_WORKAROUND="$nfs_lock_workaround"

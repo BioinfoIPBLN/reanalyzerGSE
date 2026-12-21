@@ -47,6 +47,8 @@ Several different pipeline modes can be activated but others are automatic. For 
 
 It is advisable to fine tune parameters such as the maximum RAM available, number of cores to be used in steps allowing multithreading, or number of samples to be processed simultaneously when possible (mostly leveraging GNU's parallel).
 
+On clusters where the home folder is on NFS and file locking hangs on some nodes, which shows as tools waiting forever on lock files under `~/.cache`, use `-nfsL yes` (`nfs_lock_workaround: "yes"`). The caches of R and the other tools then go to a node-local folder under `/tmp`, deleted at the end of the run, and pathway drawings in the functional enrichment that exceed their time limit are killed instead of left waiting.
+
 ### Aligning different samples to different reference genomes
 
 By default, all samples are aligned to the single genome in `-r`, and a comma-separated list in `-a` produces one independent quantification per annotation. If instead you need different subsets of samples aligned to _different_ genomes, use `-rG` with semicolon-separated `label:regex:fasta` triplets:

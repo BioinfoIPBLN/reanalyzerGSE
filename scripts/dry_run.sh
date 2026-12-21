@@ -141,6 +141,9 @@ if [ -n "$TMPDIR_arg" ] && [ "$TMPDIR_arg" != "system" ]; then
 	while [ ! -d "$_probe" ] && [ "$_probe" != "/" ]; do _probe=$(dirname "$_probe"); done
 	[ -w "$_probe" ] && dry_ok "TMPDIR $TMPDIR_arg" || dry_err "TMPDIR $TMPDIR_arg cannot be created"
 fi
+if [ "$nfs_lock_workaround" == "yes" ]; then
+	[ -w /tmp ] && dry_ok "nfs_lock_workaround: caches in a new folder under /tmp for the run" || dry_err "nfs_lock_workaround needs a writable /tmp"
+fi
 
 echo "Tools:"
 dry_tool pigz parallel fastp samtools featureCounts multiqc Rscript python3 yq perl

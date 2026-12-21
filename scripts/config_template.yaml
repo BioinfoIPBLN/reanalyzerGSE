@@ -17,6 +17,7 @@ name: ""                               # Name of the project/folder to create
 output_folder: ""                      # Destination folder
 genes: "none"                          # Genes to highlight in plots (comma-separated, no spaces)
 TMPDIR_arg: ""                         # TMPDIR directory ('system' for system default, or an absolute path)
+nfs_lock_workaround: "no"              # 'yes' on clusters whose NFS home hangs on file locks: R and tool caches go to a node-local folder under /tmp for the run, and pathway drawings that time out are killed
 dry_run: "no"                          # Check the configuration, the references and the tools and exit without running or touching the output folder ('yes' or 'no')
 
 # === Reference and databases ===

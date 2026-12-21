@@ -189,7 +189,7 @@ rgse_skip <- function(reason) stop(structure(class = c("rgse_skip", "error", "co
     }
     for (p in pending) {
       print(paste0("Timed out after ", timeout_s, "s; abandoning one pathway rendering (pid ", p, ")"))
-      tryCatch(tools::pskill(as.integer(p)), error = function(e) NULL)
+      tryCatch(tools::pskill(as.integer(p), if (identical(Sys.getenv("RGSE_NFS_LOCK_WORKAROUND"), "yes")) tools::SIGKILL else tools::SIGTERM), error = function(e) NULL)
     }
     tryCatch(parallel::mccollect(jobs, wait = FALSE), error = function(e) NULL)
     i <- max(idx) + 1L

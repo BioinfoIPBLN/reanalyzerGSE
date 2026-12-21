@@ -31,6 +31,12 @@ if [ "$debug_step" != "all" ] && [ "$debug_step" != "step1" ]; then
 	record_run_parameters
 fi
 mkdir -p $TMPDIR
+if [ "$nfs_lock_workaround" == "yes" ]; then
+	rgse_local_cache=$(mktemp -d /tmp/reanalyzerGSE_cache_XXXXXX) || { echo "Error: -nfsL/-nfs_lock_workaround could not create a folder under /tmp"; exit 1; }
+	export XDG_CACHE_HOME="$rgse_local_cache" R_USER_CACHE_DIR="$rgse_local_cache"
+	trap 'rm -rf "${rgse_local_cache:?}"' EXIT
+	echo -e "\nnfs_lock_workaround: the caches of R and the other tools are in $rgse_local_cache for this run\n"
+fi
 
 # Initialize step timing log for Gantt chart (only on full runs, preserve on resume)
 STEP_TIMES_FILE="$output_folder/$name/step_times.tsv"
