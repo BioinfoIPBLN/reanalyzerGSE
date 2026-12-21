@@ -17,11 +17,13 @@ reanalyzerGSE is distributed as an Apptainer/Singularity container (~2 GB), whic
    The image packs the latest commit of the main branch. To pack a release instead, which is what a publication should cite, pass its tag (or a full commit hash): `apptainer build --build-arg REANALYZERGSE_REF=v4.3.6 reanalyzerGSE.sif ...`. The commit used is written into the image, and every run records it in `provenance/` (see Output).
    The organism annotation packages packed in the image are set with `--build-arg ORGDBS=...` (comma-separated Bioconductor `org.*.db` names; the default packs all 18 organisms that the pipeline supports). Any of the 18 organisms listed under `-O` in the help gets the built-in functional enrichment once its package is in the image or in a bound R library.
 
-2. Download the ready-to-use .sif image:
+2. Download the ready-to-use .sif image, attached to the [releases](https://github.com/BioinfoIPBLN/reanalyzerGSE/releases):
 
    ```
-   wget -q https://bit.ly/reanalyzerGSE_sif -O reanalyzerGSE.sif
+   wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/releases/latest/download/reanalyzerGSE.sif -O reanalyzerGSE.sif
    ```
+
+   This is the image of the latest release, built from its tag. A release that carries an image has it at `https://github.com/BioinfoIPBLN/reanalyzerGSE/releases/download/<tag>/reanalyzerGSE.sif`.
 
 Alternatively, and much less recommended, you can manually install the required software.
 If you want to manually install the software, check out the list of required tools in the .def file (Apptainer/Singularity) within the folder 'external_software/installation'. Please be aware that many scripts (bash, perl...) within the 'scripts' folder are also used, so you may need to manually change the interpreter in the corresponding statements (first line #!) to ensure that everything works in your system, and to make them executable ('chmod' command).

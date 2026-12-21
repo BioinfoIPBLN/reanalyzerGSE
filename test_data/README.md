@@ -8,16 +8,15 @@ It may depend on the machine, but the analyses should take ~30 min (reference ge
 Using the Apptainer image:
 
 ```
-# wget -q https://bit.ly/reanalyzerGSE_sif -O reanalyzerGSE.sif # Download the Apptainer image or use the one you created (see Installation instructions in main README)
-wget -q https://bit.ly/reana_test -O test_data.tar && tar xf test_data.tar && rm test_data.tar # Download test datasets
+# wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/releases/latest/download/reanalyzerGSE.sif -O reanalyzerGSE.sif # Download the Apptainer image or use the one you created (see Installation instructions in main README)
+wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/releases/latest/download/test_data.tar -O test_data.tar && tar xf test_data.tar && rm test_data.tar # Download the test reads (seqs/) and the YAML files of the release
 
 wget -q https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M36/GRCm39.primary_assembly.genome.fa.gz # Download reference genome
 wget -q https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M36/gencode.vM36.primary_assembly.basic.annotation.gtf.gz # Download reference genome annotation
 gzip -d *.gz # To uncompress the references
-wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/raw/refs/heads/main/test_data/options_test.yaml # To get updated yaml file
 
 # Make sure to double check all directories and options in the template yaml file are ok, you may also need to use --bind or advanced apptainer options depending on your system
-apptainer exec reanalyzerGSE.sif reanalyzerGSE.sh -options options_test.yaml 2>&1 | tee -a out_test.log
+apptainer exec --bind $PWD:/data reanalyzerGSE.sif reanalyzerGSE.sh -options options_test.yaml 2>&1 | tee -a out_test.log
 ```
 
 ## Reanalysis of a GEO dataset:
@@ -27,13 +26,13 @@ This is a case example of the mouse transcriptomic dataset GSE118451, analyzed i
 Using the Apptainer image:
 
 ```
-# wget -q https://bit.ly/reanalyzerGSE_sif -O reanalyzerGSE.sif # Download the Apptainer image or use the one you created (see Installation instructions in main README)
+# wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/releases/latest/download/reanalyzerGSE.sif -O reanalyzerGSE.sif # Download the Apptainer image or use the one you created (see Installation instructions in main README)
+wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/releases/latest/download/test_data.tar -O test_data.tar && tar xf test_data.tar options_test_GEO.yaml && rm test_data.tar # Get the YAML file of the release
 
 wget -q https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M36/GRCm39.primary_assembly.genome.fa.gz # Download reference genome
 wget -q https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_mouse/release_M36/gencode.vM36.primary_assembly.basic.annotation.gtf.gz # Download reference genome annotation
 gzip -d *.gz # To uncompress the references
-wget -q https://github.com/BioinfoIPBLN/reanalyzerGSE/raw/refs/heads/main/test_data/options_test_GEO.yaml # To get updated yaml file
 
 # Make sure to double check all directories and options in the template yaml file are ok, you may also need to use --bind or advanced apptainer options depending on your system
-apptainer exec reanalyzerGSE.sif reanalyzerGSE.sh -options options_test_GEO.yaml 2>&1 | tee -a out_test_GEO.log
+apptainer exec --bind $PWD:/data reanalyzerGSE.sif reanalyzerGSE.sh -options options_test_GEO.yaml 2>&1 | tee -a out_test_GEO.log
 ```
